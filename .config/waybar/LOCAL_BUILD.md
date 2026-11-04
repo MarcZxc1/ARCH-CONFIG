@@ -17,6 +17,10 @@ the historical `local/` build are excluded from Git. After a package upgrade,
 verify workspace clicks before removing the preload workaround.
 
 `config` is the canonical bar config; `config.json` links to it.
+All tray applets are inside the native `group/tray-drawer`. The single grid
+icon is always shown; clicking it opens or closes the applets to its left.
+The drawer has no animation and uses no helper script or background process.
+
 The checklist is private local SQLite storage in
 `${XDG_STATE_HOME:-~/.local/state}/waybar/priority-tasks.sqlite3`.
 Click the task module to open its GTK checkbox window. Add a short title and

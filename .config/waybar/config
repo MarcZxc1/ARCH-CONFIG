@@ -15,7 +15,7 @@
         "memory",
         "temperature",
         "battery",
-        "tray"
+        "group/tray-drawer"
     ],
     "hyprland/workspaces": {
         "format": "{name}"
@@ -63,6 +63,24 @@
         "tooltip": true,
         "tooltip-format": "<big>{:%A, %d %B %Y}</big>\n<tt><small>{calendar}</small></tt>\nClick to show or hide Google Calendar",
         "on-click": "$HOME/.config/waybar/scripts/calendar.sh"
+    },
+    "group/tray-drawer": {
+        "orientation": "horizontal",
+        "drawer": {
+            "transition-duration": 0,
+            "transition-left-to-right": false,
+            "children-class": "tray-drawer-child",
+            "click-to-reveal": true
+        },
+        "modules": [
+            "custom/tray-toggle",
+            "tray"
+        ]
+    },
+    "custom/tray-toggle": {
+        "format": "󰀻",
+        "tooltip-format": "System tray\nClick to show or hide applets",
+        "tooltip": true
     },
     "tray": {
         "spacing": 6

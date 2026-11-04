@@ -87,6 +87,9 @@ Their existing shortcuts and shell helpers are retained.
   marked in red; a date without a time becomes overdue after that day ends.
   Tasks use `Asia/Manila`. Priority stays first, followed by the earliest due tasks.
 - The center shows the weekday, date, and 24-hour time in `Asia/Manila`.
+- Tray applets share one grid icon on the right. Click it to expand or collapse
+  Wi-Fi, Bluetooth, and other tray applets. Their normal menus remain available
+  when expanded. The native Waybar drawer adds no background process.
 - Click the date/time to show or hide a floating Google Calendar popup over
   the desktop. This is the live Google Calendar interface in Brave app mode,
   using your existing browser profile and Google sign-in. On a fresh machine,
