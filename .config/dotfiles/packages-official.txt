@@ -24,6 +24,7 @@ brightnessctl
 libnotify
 wireplumber
 pipewire
+pipewire-audio
 pipewire-pulse
 xdg-utils
 xdg-desktop-portal-hyprland
@@ -31,6 +32,8 @@ xdg-desktop-portal-gtk
 network-manager-applet
 nm-connection-editor
 blueman
+bluez
+bluez-utils
 udiskie
 thunar
 gvfs

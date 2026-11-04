@@ -41,6 +41,8 @@ def main():
             command = ["bash", "-n", str(path)]
         elif path.suffix == ".fish":
             command = ["fish", "--no-config", "-n", str(path)]
+        elif path.suffix == ".conf" and "wireplumber" in path.parts:
+            command = ["spa-json-dump", str(path)]
         if command:
             result = subprocess.run(command, capture_output=True, text=True)
             if result.returncode:

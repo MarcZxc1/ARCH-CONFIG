@@ -87,6 +87,7 @@
 .config/waybar/scripts/priority_task.py
 .config/waybar/style.css
 .config/waybar/tests/test_priority_task.py
+.config/wireplumber/wireplumber.conf.d/70-bluetooth-audio.conf
 .gitignore
 .local/bin/brave-origin-nightly
 .local/bin/waybar

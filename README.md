@@ -49,7 +49,8 @@ dependencies and apply the desktop configuration:
 
 This performs a full `pacman -Syu --needed` upgrade with the official package
 list, installs the AUR list with `yay`, installs the CPU profile helper using
-`sudo`, builds the Waybar compatibility library, and enables the user services.
+`sudo`, enables the Bluetooth system service, builds the Waybar compatibility
+library, and enables the user services.
 For a machine with dependencies already installed, use:
 
 ```sh
@@ -107,6 +108,14 @@ Hyprland workspace-click compatibility source. Generated binaries are rebuilt,
 rather than committed.
 
 ## Display, theme, and brightness
+
+Bluetooth audio policy is in
+`.config/wireplumber/wireplumber.conf.d/70-bluetooth-audio.conf`. It connects
+the A2DP media profile when needed, prefers quality-oriented media profiles,
+and gives Bluetooth playback outputs priority over the built-in speakers when
+there is no explicit output selection. Calls can still switch to headset mode
+when the microphone is used. A manual output selection takes precedence.
+Remembered profiles and output choices remain local WirePlumber state.
 
 Super+P chooses a display profile. The generated `lua/monitor_profile.lua` is
 ignored by Git; the configuration has a fallback when it is absent. A startup

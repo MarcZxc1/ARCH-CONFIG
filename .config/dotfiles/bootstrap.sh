@@ -24,6 +24,7 @@ case "$mode" in
         sudo pacman -Syu --needed "${official[@]}"
         yay -S --needed "${aur[@]}"
         sudo install -Dm755 "$dotfiles_dir/system/dell-power-profile" /usr/local/libexec/dell-power-profile
+        sudo systemctl enable bluetooth.service
         ;;
     --apply) ;;
     *)
