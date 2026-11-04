@@ -128,6 +128,16 @@ hl.window_rule({
 })
 
 hl.window_rule({
+    name = "checklist-window",
+    match = { class = "^(local[.]marc[.]Checklist|priority_task[.]py)$" },
+    fullscreen_state = "0 0",
+    float = true,
+    center = true,
+    size = "520 460",
+    group = "barred",
+})
+
+hl.window_rule({
     name = "waydroid-fullscreen",
     match = { class = "^(Waydroid)$" },
     fullscreen = true,

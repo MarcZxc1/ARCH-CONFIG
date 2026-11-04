@@ -70,12 +70,12 @@ Their existing shortcuts and shell helpers are retained.
 
 ## Waybar task and calendar
 
-- Left click the task module to open the task list. Choose **Add task**, type
-  your text, and press Enter. You can also type in the list and use Shift+Enter
-  to add that text directly.
-- Select any task to make it the priority, edit it, mark it done, reopen it,
-  or delete it. The bar shows the selected priority and number of pending tasks.
-- Right click the task module to type a new task immediately. Hover to see the list.
+- Click the task module to open the checklist window. Type in the text field
+  and press Enter or **Add** to save a task.
+- Tick a checkbox to complete a task; untick it to reopen the task.
+- Click a task's star to select or clear the priority. Pencil and trash buttons
+  edit or delete that task. Completed tasks remain in the checklist.
+- The bar shows the selected priority and pending count. Hover to see the checklist.
 - The center shows the weekday, date, and 24-hour time in `Asia/Manila`.
 - Click the date/time to open the live Google Calendar website in your default
   browser. Google sign-in stays in that browser; event details are not copied
@@ -84,11 +84,17 @@ Their existing shortcuts and shell helpers are retained.
 The calendar launcher uses a UWSM application scope so restarting Waybar does
 not close a browser launched from the clock.
 
-Tasks are stored with mode `0600` in
-`${XDG_STATE_HOME:-~/.local/state}/waybar/priority-tasks.json`. The previous
-single-task text file is imported automatically and retained as a backup.
-Task changes signal Waybar directly instead of running a polling loop.
-The terminal commands can add a task, add and select a priority, or open the list:
+Tasks are stored in SQLite with mode `0600` at
+`${XDG_STATE_HOME:-~/.local/state}/waybar/priority-tasks.sqlite3`. The database
+uses transactions and a versioned schema. Existing JSON or single-task text
+storage is imported once, preserving task IDs, completion, and priority; the
+original files remain as backups. Python's built-in SQLite module handles
+storage, and GTK 3/PyGObject supplies the checkbox window. No database server
+or separate SQLite command-line package is needed.
+
+The window runs only while open. Task changes signal Waybar directly instead
+of running a background polling loop. The terminal commands can add a task,
+add and select a priority, or open the checklist:
 
 ```sh
 ~/.config/waybar/scripts/priority_task.py add "Read the related work"

@@ -17,9 +17,10 @@ the historical `local/` build are excluded from Git. After a package upgrade,
 verify workspace clicks before removing the preload workaround.
 
 `config` is the canonical bar config; `config.json` links to it.
-The task list is private local state in
-`${XDG_STATE_HOME:-~/.local/state}/waybar/priority-tasks.json`.
-Click the task module to open the list, add tasks, and choose the priority.
-Select a task for edit, completion, reopen, and delete actions. Right click
-the module to type a new task directly. Click the clock to open the live
+The checklist is private local SQLite storage in
+`${XDG_STATE_HOME:-~/.local/state}/waybar/priority-tasks.sqlite3`.
+Click the task module to open its GTK checkbox window. Type tasks in the entry
+field, tick or untick checkboxes, and use the star, edit, and delete buttons.
+Previous JSON/text storage is imported once and left intact as a backup.
+The launcher uses a UWSM application scope. Click the clock to open the live
 Google Calendar website in your default browser.

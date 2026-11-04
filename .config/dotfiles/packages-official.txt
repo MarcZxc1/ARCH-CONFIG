@@ -4,6 +4,8 @@ coreutils
 util-linux
 git
 python
+python-gobject
+gtk3
 lua
 jq
 hyprland

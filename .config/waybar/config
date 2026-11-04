@@ -27,8 +27,8 @@
         "format": "{}",
         "max-length": 28,
         "tooltip": true,
-        "on-click": "$HOME/.config/waybar/scripts/priority_task.py list",
-        "on-click-right": "$HOME/.config/waybar/scripts/priority_task.py add"
+        "on-click": "$HOME/.config/waybar/scripts/checklist.sh list",
+        "on-click-right": "$HOME/.config/waybar/scripts/checklist.sh add"
     },
     "cpu": {
         "format": "󰍛 {usage}%",
