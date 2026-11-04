@@ -17,7 +17,9 @@ the historical `local/` build are excluded from Git. After a package upgrade,
 verify workspace clicks before removing the preload workaround.
 
 `config` is the canonical bar config; `config.json` links to it.
-The priority task is private local state in
-`${XDG_STATE_HOME:-~/.local/state}/waybar/priority-task.txt`.
-Click the task to edit it or right click to clear it. Click the clock to open
-the live Google Calendar website in your default browser.
+The task list is private local state in
+`${XDG_STATE_HOME:-~/.local/state}/waybar/priority-tasks.json`.
+Click the task module to open the list, add tasks, and choose the priority.
+Select a task for edit, completion, reopen, and delete actions. Right click
+the module to type a new task directly. Click the clock to open the live
+Google Calendar website in your default browser.

@@ -27,8 +27,8 @@
         "format": "{}",
         "max-length": 28,
         "tooltip": true,
-        "on-click": "$HOME/.config/waybar/scripts/priority_task.py edit",
-        "on-click-right": "$HOME/.config/waybar/scripts/priority_task.py clear"
+        "on-click": "$HOME/.config/waybar/scripts/priority_task.py list",
+        "on-click-right": "$HOME/.config/waybar/scripts/priority_task.py add"
     },
     "cpu": {
         "format": "󰍛 {usage}%",

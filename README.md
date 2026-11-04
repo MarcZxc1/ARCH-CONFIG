@@ -70,8 +70,12 @@ Their existing shortcuts and shell helpers are retained.
 
 ## Waybar task and calendar
 
-- Left click **Set priority** to enter or edit one priority task in Rofi.
-- Right click the task to clear it. Its full text appears in the tooltip.
+- Left click the task module to open the task list. Choose **Add task**, type
+  your text, and press Enter. You can also type in the list and use Shift+Enter
+  to add that text directly.
+- Select any task to make it the priority, edit it, mark it done, reopen it,
+  or delete it. The bar shows the selected priority and number of pending tasks.
+- Right click the task module to type a new task immediately. Hover to see the list.
 - The center shows the weekday, date, and 24-hour time in `Asia/Manila`.
 - Click the date/time to open the live Google Calendar website in your default
   browser. Google sign-in stays in that browser; event details are not copied
@@ -80,14 +84,16 @@ Their existing shortcuts and shell helpers are retained.
 The calendar launcher uses a UWSM application scope so restarting Waybar does
 not close a browser launched from the clock.
 
-The task is stored with mode `0600` in
-`${XDG_STATE_HOME:-~/.local/state}/waybar/priority-task.txt`. Task changes signal
-Waybar directly instead of running a polling loop. It can also be set from a
-terminal:
+Tasks are stored with mode `0600` in
+`${XDG_STATE_HOME:-~/.local/state}/waybar/priority-tasks.json`. The previous
+single-task text file is imported automatically and retained as a backup.
+Task changes signal Waybar directly instead of running a polling loop.
+The terminal commands can add a task, add and select a priority, or open the list:
 
 ```sh
+~/.config/waybar/scripts/priority_task.py add "Read the related work"
 ~/.config/waybar/scripts/priority_task.py set "Finish the next thesis section"
-~/.config/waybar/scripts/priority_task.py clear
+~/.config/waybar/scripts/priority_task.py list
 ```
 
 See `.config/waybar/LOCAL_BUILD.md` for the packaged Waybar runtime and the
