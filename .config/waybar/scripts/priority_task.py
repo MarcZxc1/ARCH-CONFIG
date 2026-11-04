@@ -13,7 +13,7 @@ import uuid
 from zoneinfo import ZoneInfo
 
 TIMEZONE = ZoneInfo("Asia/Manila")
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 UNSET = object()
 
 
@@ -23,6 +23,13 @@ def state_file():
 
 def clean_text(text):
     return " ".join(text.split())[:300]
+
+
+def clean_description(text):
+    text = (text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if len(text) > 10000:
+        raise ValueError("Keep the description within 10,000 characters.")
+    return text
 
 
 def local_now():
@@ -123,7 +130,11 @@ def initialize(connection):
             connection.execute("ALTER TABLE tasks ADD COLUMN due_date TEXT")
             connection.execute("""ALTER TABLE tasks ADD COLUMN due_time TEXT
                                   CHECK(due_time IS NULL OR due_date IS NOT NULL)""")
-            connection.execute("PRAGMA user_version = 2")
+            version = 2
+        if version == 2:
+            connection.execute("""ALTER TABLE tasks ADD COLUMN description TEXT NOT NULL DEFAULT ''
+                                  CHECK(length(description) <= 10000)""")
+            connection.execute("PRAGMA user_version = 3")
         connection.commit()
     except Exception:
         connection.rollback()
@@ -167,26 +178,28 @@ def notify_bar():
 def read_state():
     with database() as connection:
         tasks = [{"id": row["id"], "text": row["text"], "done": bool(row["done"]),
-                  "due_date": row["due_date"], "due_time": row["due_time"]}
-                 for row in connection.execute("SELECT id, text, done, due_date, due_time FROM tasks ORDER BY position")]
+                  "due_date": row["due_date"], "due_time": row["due_time"], "description": row["description"]}
+                 for row in connection.execute("SELECT id, text, done, due_date, due_time, description FROM tasks ORDER BY position")]
         priority = connection.execute("SELECT priority FROM preferences WHERE id = 1").fetchone()[0]
     return {"priority": priority, "tasks": tasks}
 
 
-def add_task(text, priority=False, due_date=None, due_time=None):
+def add_task(text, priority=False, due_date=None, due_time=None, description=""):
     text = clean_text(text)
     if not text:
         return
     due_date, due_time = normalize_due(due_date, due_time)
+    description = clean_description(description)
     with database(write=True) as connection:
         existing = connection.execute("""SELECT id FROM tasks WHERE text = ? AND done = 0
-                                         AND due_date IS ? AND due_time IS ? ORDER BY position LIMIT 1""",
-                                      (text, due_date, due_time)).fetchone()
+                                         AND due_date IS ? AND due_time IS ? AND description = ?
+                                         ORDER BY position LIMIT 1""",
+                                      (text, due_date, due_time, description)).fetchone()
         task_id = existing[0] if existing else uuid.uuid4().hex
         if existing is None:
             position = connection.execute("SELECT coalesce(max(position), -1) + 1 FROM tasks").fetchone()[0]
-            connection.execute("INSERT INTO tasks(id, text, position, due_date, due_time) VALUES (?, ?, ?, ?, ?)",
-                               (task_id, text, position, due_date, due_time))
+            connection.execute("INSERT INTO tasks(id, text, position, due_date, due_time, description) VALUES (?, ?, ?, ?, ?, ?)",
+                               (task_id, text, position, due_date, due_time, description))
         current = connection.execute("SELECT priority FROM preferences WHERE id = 1").fetchone()[0]
         if priority or current is None:
             connection.execute("UPDATE preferences SET priority = ? WHERE id = 1", (task_id,))
@@ -199,9 +212,9 @@ def clear_priority():
     notify_bar()
 
 
-def change_task(task_id, action, text=None, due_date=UNSET, due_time=UNSET):
+def change_task(task_id, action, text=None, due_date=UNSET, due_time=UNSET, description=UNSET):
     with database(write=True) as connection:
-        item = connection.execute("SELECT done, due_date, due_time FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        item = connection.execute("SELECT done, due_date, due_time, description FROM tasks WHERE id = ?", (task_id,)).fetchone()
         if item is None:
             return
         if action == "priority" and not item["done"]:
@@ -209,8 +222,9 @@ def change_task(task_id, action, text=None, due_date=UNSET, due_time=UNSET):
         elif action == "edit" and clean_text(text or ""):
             day, clock = normalize_due(item["due_date"] if due_date is UNSET else due_date,
                                        item["due_time"] if due_time is UNSET else due_time)
-            connection.execute("UPDATE tasks SET text = ?, due_date = ?, due_time = ? WHERE id = ?",
-                               (clean_text(text), day, clock, task_id))
+            details = item["description"] if description is UNSET else clean_description(description)
+            connection.execute("UPDATE tasks SET text = ?, due_date = ?, due_time = ?, description = ? WHERE id = ?",
+                               (clean_text(text), day, clock, details, task_id))
         elif action in ("toggle", "complete", "reopen"):
             done = not item["done"] if action == "toggle" else action == "complete"
             connection.execute("UPDATE tasks SET done = ? WHERE id = ?", (int(done), task_id))
@@ -260,7 +274,8 @@ def main():
         subparsers.add_parser(action)
     for action in ("set", "add"):
         setter = subparsers.add_parser(action)
-        setter.add_argument("text", nargs="*")
+        setter.add_argument("text", nargs="*", help="Short task title")
+        setter.add_argument("--description", default="", help="Optional longer task details")
         setter.add_argument("--date", help="Optional due date: YYYY-MM-DD")
         setter.add_argument("--time", help="Optional due time: HH:MM, Asia/Manila")
     args = parser.parse_args()
@@ -269,7 +284,8 @@ def main():
     elif args.action == "clear":
         clear_priority()
     elif args.action in ("set", "add") and args.text:
-        add_task(" ".join(args.text), priority=args.action == "set", due_date=args.date, due_time=args.time)
+        add_task(" ".join(args.text), priority=args.action == "set", due_date=args.date, due_time=args.time,
+                 description=args.description)
     else:
         from checklist_window import open_checklist
         open_checklist()

@@ -19,8 +19,11 @@ verify workspace clicks before removing the preload workaround.
 `config` is the canonical bar config; `config.json` links to it.
 The checklist is private local SQLite storage in
 `${XDG_STATE_HOME:-~/.local/state}/waybar/priority-tasks.sqlite3`.
-Click the task module to open its GTK checkbox window. Type tasks in the entry
-field, tick or untick checkboxes, and use the star, edit, and delete buttons.
+Click the task module to open its GTK checkbox window. Add a short title and
+optional multiline description, tick or untick checkboxes, and use the star,
+edit, and delete buttons. Long descriptions expand within the checklist;
+Waybar displays only the title. The editor includes title, description, date,
+and time together.
 Optional date/time fields and a calendar picker set due dates in Manila time.
 Pending overdue tasks are marked red; dates and times can be edited or cleared.
 The module refreshes once per minute to keep time-based labels up to date.

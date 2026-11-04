@@ -10,6 +10,30 @@ from gi.repository import Gio, GLib, Gtk, Pango
 import priority_task as store
 
 
+class DescriptionEditor(Gtk.ScrolledWindow):
+    def __init__(self, text="", editable=True):
+        super().__init__()
+        self.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.set_min_content_height(76 if editable else 48)
+        self.set_max_content_height(120)
+        self.set_propagate_natural_height(True)
+        self.view = Gtk.TextView(wrap_mode=Pango.WrapMode.WORD_CHAR, editable=editable,
+                                 cursor_visible=editable, accepts_tab=False)
+        self.view.set_left_margin(6)
+        self.view.set_right_margin(6)
+        self.view.set_top_margin(6)
+        self.view.set_bottom_margin(6)
+        self.buffer = self.view.get_buffer()
+        self.buffer.set_text(text)
+        self.add(self.view)
+
+    def get_text(self):
+        return self.buffer.get_text(self.buffer.get_start_iter(), self.buffer.get_end_iter(), True)
+
+    def clear(self):
+        self.buffer.set_text("")
+
+
 class DueFields(Gtk.Box):
     def __init__(self, due_date=None, due_time=None):
         super().__init__(spacing=8)
@@ -67,6 +91,7 @@ class Checklist(Gtk.Application):
     def __init__(self, application_id="local.marc.Checklist"):
         super().__init__(application_id=application_id, flags=Gio.ApplicationFlags.FLAGS_NONE)
         self.window = None
+        self.expanded_details = set()
 
     def do_activate(self):
         if self.window is None:
@@ -88,7 +113,8 @@ class Checklist(Gtk.Application):
             getattr(box, "set_margin_" + side)(12)
         self.window.add(box)
         add_row = Gtk.Box(spacing=8)
-        self.entry = Gtk.Entry(placeholder_text="Type a task and press Enter…", hexpand=True)
+        add_row.pack_start(Gtk.Label(label="Title:"), False, False, 0)
+        self.entry = Gtk.Entry(placeholder_text="Short task title…", hexpand=True)
         self.entry.set_max_length(300)
         self.entry.connect("activate", self.add_task)
         add_button = Gtk.Button(label="Add")
@@ -96,6 +122,10 @@ class Checklist(Gtk.Application):
         add_row.pack_start(self.entry, True, True, 0)
         add_row.pack_start(add_button, False, False, 0)
         box.pack_start(add_row, False, False, 0)
+        self.description = DescriptionEditor()
+        self.description_toggle = Gtk.Expander(label="Description (optional)")
+        self.description_toggle.add(self.description)
+        box.pack_start(self.description_toggle, False, False, 0)
         self.due_fields = DueFields()
         self.due_fields.day.connect("activate", self.add_task)
         self.due_fields.clock.connect("activate", self.add_task)
@@ -124,7 +154,7 @@ class Checklist(Gtk.Application):
             callback(*args, **kwargs)
         except (OSError, ValueError, sqlite3.Error) as error:
             print(f"Checklist: {error}", file=sys.stderr)
-            self.error.set_text("The change could not be saved. Please try again.")
+            self.error.set_text(str(error) if isinstance(error, ValueError) else "The change could not be saved. Please try again.")
             self.error.show()
             return False
         self.error.hide()
@@ -139,13 +169,17 @@ class Checklist(Gtk.Application):
             self.error.set_text(str(error))
             self.error.show()
             return
-        if text and self.save(store.add_task, text, due_date=due_date, due_time=due_time):
+        if text and self.save(store.add_task, text, due_date=due_date, due_time=due_time,
+                              description=self.description.get_text()):
             self.entry.set_text("")
             self.due_fields.clear()
+            self.description.clear()
+            self.description_toggle.set_expanded(False)
         self.entry.grab_focus()
 
     def refresh(self):
         state = store.read_state()
+        self.expanded_details.intersection_update(item["id"] for item in state["tasks"])
         done = sum(item["done"] for item in state["tasks"])
         self.header.set_subtitle(f"{done} of {len(state['tasks'])} complete")
         for child in self.rows.get_children():
@@ -162,8 +196,8 @@ class Checklist(Gtk.Application):
         row = Gtk.Box(spacing=6)
         check = Gtk.CheckButton(hexpand=True)
         check.set_active(item["done"])
-        label = Gtk.Label(xalign=0, wrap=True, max_width_chars=36)
-        label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        label = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=36)
+        label.set_tooltip_text(item["text"])
         if item["done"]:
             label.set_markup("<s>" + html.escape(item["text"]) + "</s>")
             label.get_style_context().add_class("dim-label")
@@ -198,19 +232,42 @@ class Checklist(Gtk.Application):
         delete.set_tooltip_text("Delete task")
         delete.connect("clicked", lambda button: self.save(store.change_task, item["id"], "delete"))
         row.pack_start(delete, False, False, 0)
-        self.rows.pack_start(row, False, False, 0)
+        container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        container.pack_start(row, False, False, 0)
+        if item.get("description"):
+            details = Gtk.Expander(label="Description")
+            details.set_margin_start(24)
+            details.add(DescriptionEditor(item["description"], editable=False))
+            details.set_expanded(item["id"] in self.expanded_details)
+            def expanded(widget, prop):
+                if widget.get_expanded():
+                    self.expanded_details.add(item["id"])
+                else:
+                    self.expanded_details.discard(item["id"])
+            details.connect("notify::expanded", expanded)
+            container.pack_start(details, False, False, 0)
+        self.rows.pack_start(container, False, False, 0)
 
     def edit_task(self, item):
         dialog = Gtk.Dialog(title="Edit task", transient_for=self.window, modal=True)
         dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Save", Gtk.ResponseType.OK)
         dialog.set_default_response(Gtk.ResponseType.OK)
         entry = Gtk.Entry(text=item["text"], activates_default=True, max_length=300, width_chars=40)
+        entry.set_placeholder_text("Task title")
         entry.set_margin_top(12)
         entry.set_margin_bottom(12)
         entry.set_margin_start(12)
         entry.set_margin_end(12)
         entry.connect("changed", lambda widget: dialog.set_response_sensitive(Gtk.ResponseType.OK, bool(store.clean_text(widget.get_text()))))
         dialog.get_content_area().add(entry)
+        description_label = Gtk.Label(label="Description (optional)", xalign=0)
+        description_label.set_margin_start(12)
+        dialog.get_content_area().add(description_label)
+        description = DescriptionEditor(item.get("description", ""))
+        description.set_margin_start(12)
+        description.set_margin_end(12)
+        description.set_margin_bottom(12)
+        dialog.get_content_area().add(description)
         fields = DueFields(item.get("due_date"), item.get("due_time"))
         fields.day.set_activates_default(True)
         fields.clock.set_activates_default(True)
@@ -230,7 +287,8 @@ class Checklist(Gtk.Application):
             except ValueError as error:
                 error_label.set_text(str(error))
                 continue
-            if self.save(store.change_task, item["id"], "edit", entry.get_text(), due_date=due_date, due_time=due_time):
+            if self.save(store.change_task, item["id"], "edit", entry.get_text(), due_date=due_date, due_time=due_time,
+                         description=description.get_text()):
                 break
             error_label.set_text("The change could not be saved. Please try again.")
         dialog.destroy()

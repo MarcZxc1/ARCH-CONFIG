@@ -66,7 +66,7 @@ class PriorityTaskTests(unittest.TestCase):
             {"id": "second", "text": "Pending", "done": False}]}
         legacy = self.legacy_json(original)
         self.assertEqual(task.read_state(), {"priority": "second", "tasks": [
-            {**item, "due_date": None, "due_time": None} for item in original["tasks"]]})
+            {**item, "due_date": None, "due_time": None, "description": ""} for item in original["tasks"]]})
         task.add_task("New task")
         task.change_task("first", "delete")
         self.assertEqual(len(task.read_state()["tasks"]), 2)
@@ -143,7 +143,7 @@ class PriorityTaskTests(unittest.TestCase):
     def test_future_schema_is_preserved_and_rejected(self):
         task.add_task("Original")
         with closing(sqlite3.connect(task.state_file())) as connection:
-            connection.execute("PRAGMA user_version = 3")
+            connection.execute("PRAGMA user_version = 4")
         with self.assertRaises(ValueError):
             task.add_task("Another task")
         with closing(sqlite3.connect(task.state_file())) as connection:
@@ -163,18 +163,26 @@ class PriorityTaskTests(unittest.TestCase):
         app.build_window()  # Construct widgets without mapping a window on the desktop.
         self.addCleanup(app.window.destroy)
         app.entry.set_text("A typed checklist item")
+        app.description.buffer.set_text("Longer details\nwith a second paragraph.")
         app.due_fields.day.set_text("2026-12-01")
         app.due_fields.clock.set_text("14:30")
         app.entry.emit("activate")
         self.assertEqual(task.read_state()["tasks"][0]["text"], "A typed checklist item")
         self.assertEqual(task.read_state()["tasks"][0]["due_date"], "2026-12-01")
         self.assertEqual(task.read_state()["tasks"][0]["due_time"], "14:30")
+        self.assertEqual(task.read_state()["tasks"][0]["description"], "Longer details\nwith a second paragraph.")
         self.assertEqual(app.entry.get_text(), "")
         self.assertEqual(app.due_fields.get_due(), (None, None))
-        checkbox = app.rows.get_children()[0].get_children()[0]
+        self.assertEqual(app.description.get_text(), "")
+        details = app.rows.get_children()[0].get_children()[1]
+        details.set_expanded(True)
+        self.assertFalse(task.read_state()["tasks"][0]["done"])
+        app.refresh()
+        self.assertTrue(app.rows.get_children()[0].get_children()[1].get_expanded())
+        checkbox = app.rows.get_children()[0].get_children()[0].get_children()[0]
         checkbox.set_active(True)
         self.assertTrue(task.read_state()["tasks"][0]["done"])
-        checkbox = app.rows.get_children()[0].get_children()[0]
+        checkbox = app.rows.get_children()[0].get_children()[0].get_children()[0]
         checkbox.set_active(False)
         self.assertFalse(task.read_state()["tasks"][0]["done"])
 
@@ -196,7 +204,7 @@ class PriorityTaskTests(unittest.TestCase):
         self.assertTrue(state["tasks"][0]["done"])
         self.assertTrue(all(item["due_date"] is None and item["due_time"] is None for item in state["tasks"]))
         with task.database() as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 3)
             self.assertEqual([row[0] for row in connection.execute("SELECT position FROM tasks ORDER BY position")], [5, 8])
 
     def test_due_date_validation_and_time_requires_date(self):
@@ -251,6 +259,64 @@ class PriorityTaskTests(unittest.TestCase):
         task.add_task("No date")
         self.assertEqual([item["text"] for item in task.ordered_tasks(task.read_state())],
                          ["Priority", "Earlier", "Later", "No date"])
+
+    def test_description_preserves_paragraphs_and_stays_out_of_waybar_title(self):
+        description = "Prepare the draft.\n\nInclude methodology and references.\n" + "Extra detail. " * 100
+        task.add_task("Review draft", description=description, due_date="2026-12-01", due_time="15:30")
+        item = task.read_state()["tasks"][0]
+        self.assertEqual(item["description"], description.strip())
+        summary = task.render()
+        self.assertIn("Review draft", summary["text"])
+        self.assertNotIn("methodology", summary["text"])
+        self.assertNotIn("methodology", summary["tooltip"])
+        self.assertEqual(item["due_time"], "15:30")
+
+    def test_description_edit_preserve_clear_and_completion(self):
+        task.add_task("Title", description="Original notes", due_date="2026-12-01", due_time="12:00")
+        task_id = task.read_state()["tasks"][0]["id"]
+        task.change_task(task_id, "edit", "Shorter title")
+        self.assertEqual(task.read_state()["tasks"][0]["description"], "Original notes")
+        task.change_task(task_id, "edit", "Shorter title", description="New notes\r\nSecond line")
+        item = task.read_state()["tasks"][0]
+        self.assertEqual(item["description"], "New notes\nSecond line")
+        self.assertEqual((item["due_date"], item["due_time"]), ("2026-12-01", "12:00"))
+        task.change_task(task_id, "complete")
+        self.assertEqual(task.read_state()["tasks"][0]["description"], "New notes\nSecond line")
+        task.change_task(task_id, "edit", "Shorter title", description="")
+        self.assertEqual(task.read_state()["tasks"][0]["description"], "")
+
+    def test_distinct_descriptions_are_not_silently_discarded(self):
+        task.add_task("Meeting", description="Discuss project A")
+        task.add_task("Meeting", description="Discuss project B")
+        task.add_task("Meeting", description="Discuss project A")
+        self.assertEqual(len(task.read_state()["tasks"]), 2)
+
+    def test_long_description_error_preserves_previous_task(self):
+        task.add_task("Title", description="Saved notes")
+        task_id = task.read_state()["tasks"][0]["id"]
+        with self.assertRaises(ValueError):
+            task.change_task(task_id, "edit", "Unsaved title", description="x" * 10001)
+        item = task.read_state()["tasks"][0]
+        self.assertEqual((item["text"], item["description"]), ("Title", "Saved notes"))
+
+    def test_v2_upgrade_preserves_titles_deadlines_completion_and_priority(self):
+        path = task.state_file()
+        path.parent.mkdir(parents=True)
+        with closing(sqlite3.connect(path)) as connection:
+            connection.executescript("""
+                CREATE TABLE tasks(id TEXT PRIMARY KEY, text TEXT NOT NULL, done INTEGER NOT NULL,
+                                   position INTEGER UNIQUE, due_date TEXT, due_time TEXT);
+                CREATE TABLE preferences(id INTEGER PRIMARY KEY, priority TEXT REFERENCES tasks(id) ON DELETE SET NULL);
+                INSERT INTO tasks VALUES ('old', 'Existing long task title', 0, 7, '2026-12-01', '14:30');
+                INSERT INTO preferences VALUES (1, 'old');
+                PRAGMA user_version = 2;
+            """)
+        item = task.read_state()["tasks"][0]
+        self.assertEqual(item, {"id": "old", "text": "Existing long task title", "done": False,
+                                "due_date": "2026-12-01", "due_time": "14:30", "description": ""})
+        self.assertEqual(task.read_state()["priority"], "old")
+        with task.database() as connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 3)
 
 
 if __name__ == "__main__":

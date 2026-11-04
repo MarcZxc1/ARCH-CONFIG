@@ -71,11 +71,14 @@ Their existing shortcuts and shell helpers are retained.
 
 ## Waybar task and calendar
 
-- Click the task module to open the checklist window. Type in the text field
+- Click the task module to open the checklist window. Enter a short **Title**
   and press Enter or **Add** to save a task.
+- Expand **Description (optional)** for longer notes and multiple paragraphs.
+  Saved descriptions expand beneath their task in the checklist. The Waybar
+  label shows only the title, keeping the bar compact.
 - Optionally enter a due date (`YYYY-MM-DD`) and time (`HH:MM`, 24-hour).
   The calendar icon picks a date; the clear button removes both fields.
-  Use the pencil button to change a task's date or time later.
+  Use the pencil button to edit title, description, date, and time together.
 - Tick a checkbox to complete a task; untick it to reopen the task.
 - Click a task's star to select or clear the priority. Pencil and trash buttons
   edit or delete that task. Completed tasks remain in the checklist.
@@ -106,11 +109,13 @@ or separate SQLite command-line package is needed.
 The window runs only while open. Task changes signal Waybar immediately; a
 lightweight once-per-minute refresh keeps due/overdue labels current. There is
 no separate scheduling service. Dates are stored locally in SQLite; existing
-tasks stay undated during the schema upgrade. The terminal commands can add a
+tasks keep their titles, dates, and completion status during schema upgrades;
+new description fields start empty. The terminal commands can add a
 task, add and select a priority, or open the checklist:
 
 ```sh
 ~/.config/waybar/scripts/priority_task.py add "Read the related work"
+~/.config/waybar/scripts/priority_task.py add "Draft review" --description "Review methodology and references before submission."
 ~/.config/waybar/scripts/priority_task.py add "Submit the draft" --date 2026-11-10 --time 17:00
 ~/.config/waybar/scripts/priority_task.py set "Finish the next thesis section"
 ~/.config/waybar/scripts/priority_task.py list
