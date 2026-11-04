@@ -89,7 +89,8 @@ jq -r \
         then .focusHistoryID
         else 2147483647
         end;
-    [.[] | select(.mapped == true and .hidden == false
+    [.[] | select(.mapped == true
+                  and (.hidden == false or ((.grouped // []) | length) > 0)
                   and .workspace.id > 0
                   and .workspace.name != $minimized_ws)] as $eligible |
     ($eligible | map(select(.address != $active)) | sort_by(rank)) as $choices |

@@ -3,7 +3,6 @@
 set -u
 
 SIZE=24
-HYPR_CONF="$HOME/.config/hypr/hyprland.conf"
 UWSM_ENV="$HOME/.config/uwsm/env"
 UWSM_HYPR_ENV="$HOME/.config/uwsm/env-hyprland"
 
@@ -83,19 +82,6 @@ for gtk_settings in "$HOME/.config/gtk-3.0/settings.ini" "$HOME/.config/gtk-4.0/
 done
 
 hyprctl setcursor "$theme" "$SIZE" >/dev/null 2>&1 || true
-hyprctl keyword env "XCURSOR_THEME,$theme" >/dev/null 2>&1 || true
-hyprctl keyword env "XCURSOR_SIZE,$SIZE" >/dev/null 2>&1 || true
-hyprctl keyword env "HYPRCURSOR_THEME,$theme" >/dev/null 2>&1 || true
-hyprctl keyword env "HYPRCURSOR_SIZE,$SIZE" >/dev/null 2>&1 || true
-
-if [ -w "$HYPR_CONF" ]; then
-    sed -i \
-        -e "s/^env = XCURSOR_THEME,.*/env = XCURSOR_THEME,$theme/" \
-        -e "s/^env = XCURSOR_SIZE,.*/env = XCURSOR_SIZE,$SIZE/" \
-        -e "s/^env = HYPRCURSOR_THEME,.*/env = HYPRCURSOR_THEME,$theme/" \
-        -e "s/^env = HYPRCURSOR_SIZE,.*/env = HYPRCURSOR_SIZE,$SIZE/" \
-        "$HYPR_CONF"
-fi
 
 update_export "$UWSM_ENV" "XCURSOR_THEME" "$theme"
 update_export "$UWSM_ENV" "XCURSOR_SIZE" "$SIZE"

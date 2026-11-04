@@ -98,6 +98,7 @@ new_case() {
     export MOCK_ROFI_EVENTS_DONE="${CASE_DIR}/rofi.events-done"
     export MOCK_HYPRCTL_DELAY=0
     export MOCK_EVAL_STATUS=0
+    export MOCK_EVAL_RUNNER=""
     export PATH="${MOCK_DIR}:${ORIGINAL_PATH}"
     : > "$MOCK_HYPRCTL_LOG"
     printf '%s\n' '{"address":"0xa","workspace":{"id":1}}' > "$MOCK_ACTIVE_JSON"
@@ -218,5 +219,40 @@ wait_for_process "$CONTROLLER_PID"
 [ ! -e "$MOCK_ROFI_READY" ] || fail 'Rofi opened with only one eligible window'
 assert_not_contains "$MOCK_HYPRCTL_LOG" 'eval ' 'one-window no-op dispatched focus'
 pass 'single-window Alt-Tab is a no-op'
+
+# An inactive tab is hidden by the compositor but is still a valid app to select.
+new_case hidden_tab
+jq 'map(if .address == "0xe" then .grouped = ["0xa", "0xe"] else . end)' \
+    "$MOCK_CLIENTS_JSON" > "${CASE_DIR}/grouped.json"
+mv "${CASE_DIR}/grouped.json" "$MOCK_CLIENTS_JSON"
+export MOCK_ROFI_BEHAVIOR=accept
+export MOCK_ROFI_SELECTION=0xe
+start_controller
+wait_for_process "$CONTROLLER_PID"
+assert_contains "$MOCK_ROFI_INPUT" '0xe' 'inactive tab was missing from the switcher'
+assert_contains "$MOCK_HYPRCTL_LOG" 'address:0xe' 'inactive tab could not be selected'
+assert_not_contains "$MOCK_ROFI_INPUT" '0xd' 'minimized window leaked into tabbed switching'
+pass 'Alt-Tab includes inactive grouped tabs while excluding minimized windows'
+
+# Execute the generated Lua: losing the source's fullscreen flag during focus
+# must not shrink a same-workspace target, including a floating target.
+for scenario in maximized fullscreen other_workspace normal; do
+    new_case "$scenario"
+    export MOCK_EVAL_RUNNER="${MOCK_DIR}/eval_window_switch.lua"
+    export MOCK_SOURCE_WORKSPACE=1
+    export MOCK_TARGET_ADDRESS=0xb
+    export MOCK_TARGET_WORKSPACE=1
+    export MOCK_SOURCE_MODE=1
+    export MOCK_EXPECTED_MODE=maximized
+    case "$scenario" in
+        fullscreen) export MOCK_SOURCE_MODE=2 MOCK_EXPECTED_MODE=fullscreen ;;
+        other_workspace)
+            export MOCK_TARGET_ADDRESS=0xc MOCK_TARGET_WORKSPACE=2 MOCK_EXPECTED_MODE=none ;;
+        normal) export MOCK_SOURCE_MODE=0 MOCK_EXPECTED_MODE=none ;;
+    esac
+    "$SCRIPT_DIR/alttab_activate.sh" "$MOCK_TARGET_ADDRESS" \
+        || fail "window switching failed for $scenario"
+    pass "window switch preserves the intended view: $scenario"
+done
 
 printf '1..%d\n' "$PASS_COUNT"

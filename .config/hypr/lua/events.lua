@@ -2,6 +2,18 @@ local home = assert(os.getenv("HOME"), "HOME is not set")
 local config_home = os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")
 local scripts = config_home .. "/hypr/scripts/"
 local hotplug_timers = {}
+local monitor_profile = config_home .. "/hypr/lua/monitor_profile.lua"
+
+local function profile_has_monitor(name)
+    local file = io.open(monitor_profile, "r")
+    if file == nil then
+        return false
+    end
+
+    local contents = file:read("*a") or ""
+    file:close()
+    return contents:find('output = "' .. name .. '"', 1, true) ~= nil
+end
 
 local function run_after(storage, timeout, command)
     storage[#storage + 1] = hl.timer(function()
@@ -14,12 +26,19 @@ end
 
 hl.on("hyprland.start", function()
     hl.exec_cmd(scripts .. "set_theme.sh")
+    hl.exec_cmd(scripts .. "restore_wallpaper.sh")
+    -- A dock profile can outlive an unplugged display across logins.
+    hl.exec_cmd(scripts .. "display_manager.sh --auto-start")
+    -- If Hyprland restarted after a crash, Waybar may have attached to the
+    -- previous IPC socket before UWSM finished exporting the new signature.
+    run_after(hotplug_timers, 3000, "systemctl --user restart waybar.service")
 end)
 
 -- Native monitor events replace monitor_daemon.sh and its permanent
 -- bash+socat pipeline. The original script remains available as a rollback.
 hl.on("monitor.added", function(monitor)
-    if monitor ~= nil and not monitor.name:match("^eDP") then
+    if monitor ~= nil and not monitor.name:match("^eDP")
+        and not profile_has_monitor(monitor.name) then
         run_after(
             hotplug_timers,
             2000,

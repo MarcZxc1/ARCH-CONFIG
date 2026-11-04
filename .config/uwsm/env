@@ -1,0 +1,7 @@
+# Toolkit and cursor environment imported by UWSM before Hyprland starts.
+export GTK_THEME=Arc-Dark
+export XDG_MENU_PREFIX=arch-
+export QT_QPA_PLATFORMTHEME=gtk3
+export COLOR_SCHEME=prefer-dark
+export XCURSOR_THEME=Adwaita
+export XCURSOR_SIZE=24

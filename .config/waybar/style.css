@@ -14,7 +14,7 @@ window#waybar {
     color: #cccccc;
 }
 
-#cpu, #memory, #temperature, #battery, #clock, #tray, #network, #pulseaudio {
+#cpu, #memory, #temperature, #battery, #clock, #tray, #network, #pulseaudio, #custom-priority-task {
     padding: 0 8px;
     margin: 2px 2px;
     background-color: #121212;
@@ -29,6 +29,25 @@ window#waybar {
     background: transparent;
     background-image: none;
     border-radius: 6px;
+}
+
+#custom-priority-task.empty {
+    color: #888888;
+}
+
+#custom-priority-task.active {
+    color: #d4c5ed;
+    border-bottom: 1px solid #8b7ba8;
+}
+
+#custom-priority-task:hover, #clock:hover {
+    background-color: #252525;
+    color: #eeeeee;
+}
+
+#clock {
+    color: #dddddd;
+    padding: 0 10px;
 }
 
 window#waybar #workspaces button:hover {

@@ -30,6 +30,7 @@ hl.layer_rule({
 hl.window_rule({
     name = "modal-dialog-front",
     match = { modal = true },
+    group = "barred",
     float = true,
     center = true,
     focus_on_activate = true,
@@ -44,6 +45,7 @@ hl.window_rule({
     match = {
         title = "^(Confirm Save( As)?|Replace File|File Already Exists)$",
     },
+    group = "barred",
     float = true,
     center = true,
     focus_on_activate = true,
@@ -51,10 +53,23 @@ hl.window_rule({
 })
 
 hl.window_rule({
+    name = "polkit-agent-security",
+    match = {
+        class = "^(polkit-gnome-authentication-agent-1|org.kde.polkit-kde-authentication-agent-1|gcr-prompter)$",
+    },
+    group = "barred",
+    float = true,
+    center = true,
+    dim_around = true,
+    focus_on_activate = true,
+})
+
+hl.window_rule({
     name = "common-dialog-size",
     match = {
         class = "^(pavucontrol|blueman-manager|gnome-calculator|org.gnome.Calculator)$",
     },
+    group = "barred",
     float = true,
     size = "70% 70%",
     center = true,
@@ -63,6 +78,7 @@ hl.window_rule({
 hl.window_rule({
     name = "about-dialog",
     match = { title = "^(About).*$" },
+    group = "barred",
     float = true,
     size = "55% 55%",
     center = true,
@@ -94,6 +110,15 @@ hl.window_rule({
     keep_aspect_ratio = true,
 })
 
+-- VLC may open a player or video window while another task has focus.
+-- Keep normal player windows in the background; modal prompts can still focus.
+hl.window_rule({
+    name = "vlc-background-playback",
+    match = { class = "^(vlc|VLC)$", modal = false },
+    no_initial_focus = true,
+    focus_on_activate = false,
+})
+
 hl.window_rule({
     name = "scratchpad",
     match = { workspace = "^(special:scratchpad)$" },
@@ -103,15 +128,10 @@ hl.window_rule({
 })
 
 hl.window_rule({
-    name = "clock-popup",
-    match = { class = "^(org.gnome.clocks)$" },
-    workspace = "special:clock_popup",
-    float = true,
-    size = "500 400",
-    move = "31.7% 35",
-    animation = "popin",
+    name = "waydroid-fullscreen",
+    match = { class = "^(Waydroid)$" },
+    fullscreen = true,
 })
-
 hl.workspace_rule({
     workspace = "1",
     persistent = true,

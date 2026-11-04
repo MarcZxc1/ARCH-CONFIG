@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+CONF_FILE="$XDG_CONFIG_HOME/brave-origin-nightly-flags.conf"
+
+FLAG_LIST=()
+if [[ -f "$CONF_FILE" ]]; then
+    mapfile -t CONF_LIST < "$CONF_FILE"
+    for CONF_LINE in "${CONF_LIST[@]}"; do
+        if ! [[ "$CONF_LINE" =~ ^[[:space:]]*(#|$) ]]; then
+            FLAG_LIST+=("$CONF_LINE")
+        fi
+    done
+fi
+
+if [[ -z "${CHROME_USER_DATA_DIR}" ]]; then
+    export CHROME_USER_DATA_DIR=~/.config/BraveSoftware/Brave-Origin-Nightly
+fi
+
+exec /opt/brave.com/brave-origin-nightly/brave-origin "${FLAG_LIST[@]}" "$@"

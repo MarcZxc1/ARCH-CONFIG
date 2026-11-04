@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Activate one Hyprland window without mutating its size or position.
+# Activate a window, preserving the large view when cycling on one workspace.
 
 set -u
 
@@ -18,6 +18,19 @@ TARGET_WORKSPACE="$(
 (( TARGET_WORKSPACE > 0 )) || exit 1
 
 hyprctl eval "
+    local source = hl.get_active_window()
+    local mode = 0
+    if source ~= nil and source.workspace ~= nil
+        and source.workspace.id == ${TARGET_WORKSPACE} then
+        mode = source.fullscreen
+    end
     hl.dispatch(hl.dsp.focus({ workspace = ${TARGET_WORKSPACE} }))
     hl.dispatch(hl.dsp.focus({ window = \"address:${ADDRESS}\" }))
+    if mode == 1 or mode == 2 then
+        hl.dispatch(hl.dsp.window.fullscreen({
+            window = \"address:${ADDRESS}\",
+            mode = mode == 1 and \"maximized\" or \"fullscreen\",
+            action = \"set\",
+        }))
+    end
 " >/dev/null 2>&1

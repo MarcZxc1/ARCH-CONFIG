@@ -1,0 +1,54 @@
+# Fast, high-contrast notifications. This is the canonical Mako config used
+# by mako.service; the old Hyprland-local copy is retained only for rollback.
+anchor=top-right
+font=JetBrainsMono Nerd Font 11
+width=350
+margin=10,20
+padding=6
+border-size=2
+border-radius=8
+background-color=#050505
+text-color=#ffffff
+border-color=#c084fc
+default-timeout=5000
+max-visible=3
+
+[urgency=low]
+background-color=#050505
+text-color=#cccccc
+border-color=#3d2d4d
+
+[urgency=normal]
+background-color=#050505
+text-color=#ffffff
+border-color=#c084fc
+
+[urgency=critical]
+background-color=#050505
+text-color=#ffffff
+border-color=#e05a6a
+border-size=2
+
+[app-name=OSD]
+anchor=center-right
+font=JetBrainsMono Nerd Font 14
+width=120
+height=380
+margin=0,20
+padding=10
+background-color=#00000000
+text-color=#c084fc
+border-size=0
+default-timeout=1000
+text-alignment=center
+format=<b>%b</b>
+max-icon-size=300
+icon-location=top
+
+[app-name=CPU-Power]
+background-color=#050505
+text-color=#ffffff
+border-color=#c084fc
+border-size=2
+default-timeout=3000
+format=<b>%s</b>: %b

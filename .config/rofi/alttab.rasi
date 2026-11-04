@@ -1,0 +1,49 @@
+/* Alt-Tab rofi theme — compact, workspace-aware */
+@import "config.rasi"
+
+window {
+    width:              520px;
+    padding:            20px;
+    border-radius:      12px;
+}
+
+inputbar {
+    enabled:            false;
+}
+
+listview {
+    lines:              7;
+    spacing:            3px;
+    fixed-height:       true;
+}
+
+element {
+    padding:            8px 12px;
+    border-radius:      7px;
+    spacing:            10px;
+    children:           [ "element-icon", "element-text" ];
+}
+
+element-icon {
+    size:               24px;
+}
+
+element-text {
+    vertical-align:     0.5;
+}
+
+element normal.normal {
+    text-color:         @fg-dim;
+}
+
+element selected.normal {
+    background-color:   @bg-selected;
+    text-color:         @fg;
+    border:             0px 0px 0px 2px solid;
+    border-color:       @accent-warm;
+    border-radius:      0px 7px 7px 0px;
+}
+
+textbox-footer {
+    enabled:            false;
+}

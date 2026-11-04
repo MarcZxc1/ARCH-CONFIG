@@ -1,150 +1,166 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# Hyprland Advanced Display Manager (Alignment Aware Version)
-# ==============================================================================
+# Persist display profiles in Lua so they work with Hyprland 0.55+.
+set -euo pipefail
 
-# 1. Dynamic Detection
-MONITORS_JSON=$(hyprctl monitors all -j)
-INTERNAL=$(echo "$MONITORS_JSON" | jq -r '.[] | select(.name | startswith("eDP")) | .name' | head -n 1)
-[ -z "$INTERNAL" ] || [ "$INTERNAL" == "null" ] && INTERNAL="eDP-1"
-EXTERNAL=$(echo "$MONITORS_JSON" | jq -r ".[] | select(.name != \"$INTERNAL\") | .name" | head -n 1)
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/hypr"
+profile_file="${HYPR_DISPLAY_PROFILE:-$config_dir/lua/monitor_profile.lua}"
+runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
+exec 9>"$runtime_dir/hypr-display-profile-${UID}.lock"
+flock 9
 
-if [[ -z "$EXTERNAL" || "$EXTERNAL" == "null" ]]; then
-    notify-send "Display Manager" "No external display detected."
-    hyprctl keyword monitor "$INTERNAL, preferred, auto, 1"
-    exit 0
+monitors_json="$(hyprctl -j monitors all)"
+internal="$(jq -r '[.[] | .name | select(startswith("eDP"))][0] // empty' <<<"$monitors_json")"
+if [[ -z "$internal" ]]; then
+    internal="$(jq -r '.[0].name // empty' <<<"$monitors_json")"
+fi
+external="$(jq -r --arg internal "$internal" '[.[] | .name | select(. != $internal)][0] // empty' <<<"$monitors_json")"
+
+if [[ ! "$internal" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "Display manager: no valid primary monitor found" >&2
+    exit 1
+fi
+if [[ -n "$external" && ! "$external" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "Display manager: invalid external monitor name" >&2
+    exit 1
 fi
 
-# 2. PREFERRED MODES AND LIVE LOGICAL SIZES
-# Avoid forcing every external display to the laptop panel's 1366x768 mode.
-EXT_RES="preferred"
-EXT_W=$(echo "$MONITORS_JSON" | jq -r --arg name "$EXTERNAL" \
-    '.[] | select(.name == $name) | .width' | head -n 1)
-EXT_H=$(echo "$MONITORS_JSON" | jq -r --arg name "$EXTERNAL" \
-    '.[] | select(.name == $name) | .height' | head -n 1)
-INT_W=$(echo "$MONITORS_JSON" | jq -r --arg name "$INTERNAL" \
-    '.[] | select(.name == $name) | .width' | head -n 1)
-INT_H=$(echo "$MONITORS_JSON" | jq -r --arg name "$INTERNAL" \
-    '.[] | select(.name == $name) | .height' | head -n 1)
-
-[[ "$EXT_W" =~ ^[1-9][0-9]*$ ]] || EXT_W=1366
-[[ "$EXT_H" =~ ^[1-9][0-9]*$ ]] || EXT_H=768
-[[ "$INT_W" =~ ^[1-9][0-9]*$ ]] || INT_W=1366
-[[ "$INT_H" =~ ^[1-9][0-9]*$ ]] || INT_H=768
-
-# Function to route workspaces correctly
-route_workspaces() {
-    local primary=$1
-    local secondary=$2
-
-    for i in {1..5}; do
-        hyprctl keyword workspace "$i, monitor:$primary" > /dev/null
-        hyprctl eval "
-            hl.dispatch(hl.dsp.workspace.move({
-                workspace = $i,
-                monitor = \"$primary\",
-            }))
-        " > /dev/null 2>&1
-    done
-
-    if [[ -n "$secondary" ]]; then
-        for i in {6..10}; do
-            hyprctl keyword workspace "$i, monitor:$secondary" > /dev/null
-            hyprctl eval "
-                hl.dispatch(hl.dsp.workspace.move({
-                    workspace = $i,
-                    monitor = \"$secondary\",
-                }))
-            " > /dev/null 2>&1
-        done
+emit_monitor() {
+    local name="$1" position="$2" mirror="${3:-}"
+    if [[ "$position" == disabled ]]; then
+        printf 'hl.monitor({ output = "%s", disabled = true })\n' "$name"
+    elif [[ -n "$mirror" ]]; then
+        printf 'hl.monitor({ output = "%s", mode = "preferred", position = "0x0", scale = "auto", mirror = "%s" })\n' "$name" "$mirror"
+    else
+        printf 'hl.monitor({ output = "%s", mode = "preferred", position = "%s", scale = "auto" })\n' "$name" "$position"
     fi
-    hyprctl eval \
-        'hl.dispatch(hl.dsp.focus({ workspace = 1 }))' > /dev/null
 }
 
 apply_layout() {
-    local mode=$1
-    local align=$2
-    local batch_cmd=""
-    local route_primary=""
-    local route_secondary=""
+    local mode="$1" align="${2:-External Right}"
+    local primary="$internal" secondary=""
+    local internal_position="0x0" external_position="auto-right"
+    local temp_file backup_file reload_output workspaces_json move_output message
+
+    if [[ "$mode" != "Internal Only" && -z "$external" ]]; then
+        notify-send "Display Manager" "No external display detected." || true
+        return 1
+    fi
 
     case "$mode" in
-        "Internal Only")
-            batch_cmd="keyword monitor $INTERNAL, preferred, 0x0, 1 ; keyword monitor $EXTERNAL, disable"
-            route_primary="$INTERNAL"
-            ;;
-        "External Only")
-            batch_cmd="keyword monitor $INTERNAL, disable ; keyword monitor $EXTERNAL, $EXT_RES, 0x0, 1"
-            route_primary="$EXTERNAL"
-            ;;
-        "Mirror")
-            batch_cmd="keyword monitor $INTERNAL, preferred, 0x0, 1 ; keyword monitor $EXTERNAL, $EXT_RES, 0x0, 1, mirror, $INTERNAL"
-            route_primary="$INTERNAL"
-            ;;
+        "Internal Only") ;;
+        "External Only") primary="$external" ;;
+        "Mirror") ;;
         "Extend")
-            # Logic for mouse navigation based on alignment
+            secondary="$external"
             case "$align" in
-                "External Right")
-                    batch_cmd="keyword monitor $INTERNAL, preferred, 0x0, 1 ; keyword monitor $EXTERNAL, $EXT_RES, ${INT_W}x0, 1"
-                    ;;
-                "External Left")
-                    batch_cmd="keyword monitor $EXTERNAL, $EXT_RES, 0x0, 1 ; keyword monitor $INTERNAL, preferred, ${EXT_W}x0, 1"
-                    ;;
-                "External Top")
-                    batch_cmd="keyword monitor $EXTERNAL, $EXT_RES, 0x0, 1 ; keyword monitor $INTERNAL, preferred, 0x${EXT_H}, 1"
-                    ;;
-                "External Bottom")
-                    batch_cmd="keyword monitor $INTERNAL, preferred, 0x0, 1 ; keyword monitor $EXTERNAL, $EXT_RES, 0x${INT_H}, 1"
-                    ;;
+                "External Right") external_position="auto-right" ;;
+                "External Left") external_position="0x0"; internal_position="auto-right" ;;
+                "External Top") external_position="0x0"; internal_position="auto-down" ;;
+                "External Bottom") external_position="auto-down" ;;
+                *) echo "Unknown alignment: $align" >&2; return 1 ;;
             esac
-            route_primary="$INTERNAL"
-            route_secondary="$EXTERNAL"
             ;;
+        *) echo "Unknown display mode: $mode" >&2; return 1 ;;
     esac
 
-    # Apply monitor geometry before assigning workspaces to those monitors.
-    hyprctl --batch "$batch_cmd"
-    route_workspaces "$route_primary" "$route_secondary"
+    mkdir -p "$(dirname "$profile_file")"
+    temp_file="$(mktemp "${profile_file}.XXXXXX")"
+    backup_file="$(mktemp "${profile_file}.previous.XXXXXX")"
+    if [[ -f "$profile_file" ]]; then
+        cp "$profile_file" "$backup_file"
+    else
+        : >"$backup_file"
+    fi
 
-    # Keep Waybar under systemd so monitor refreshes retain restart tracking.
-    systemctl --user try-restart waybar.service
+    {
+        printf '%s\n' '-- Generated by scripts/display_manager.sh. Edit through Super+P.'
+        printf '%s\n' "-- mode: $mode"
+        case "$mode" in
+            "Internal Only")
+                emit_monitor "$internal" "0x0"
+                [[ -z "$external" ]] || emit_monitor "$external" disabled
+                ;;
+            "External Only")
+                emit_monitor "$internal" disabled
+                emit_monitor "$external" "0x0"
+                ;;
+            "Mirror")
+                emit_monitor "$internal" "0x0"
+                emit_monitor "$external" "0x0" "$internal"
+                ;;
+            "Extend")
+                emit_monitor "$internal" "$internal_position"
+                emit_monitor "$external" "$external_position"
+                ;;
+        esac
+        for workspace in {1..10}; do
+            local target="$primary"
+            if [[ -n "$secondary" && "$workspace" -ge 6 ]]; then
+                target="$secondary"
+            fi
+            printf 'hl.workspace_rule({ workspace = "%d", monitor = "%s" })\n' "$workspace" "$target"
+        done
+    } >"$temp_file"
 
-    notify-send "Display Profile" "Applied: $mode ($align)"
+    if ! luac -p "$temp_file"; then
+        rm -f "$temp_file" "$backup_file"
+        return 1
+    fi
+    mv -f "$temp_file" "$profile_file"
+
+    if ! reload_output="$(hyprctl reload 2>&1)" || [[ "$reload_output" != ok ]]; then
+        cp "$backup_file" "$profile_file"
+        hyprctl reload >/dev/null 2>&1 || true
+        rm -f "$backup_file"
+        echo "Display manager: reload failed: $reload_output" >&2
+        notify-send -u critical "Display Manager" "Could not apply profile; restored the previous one." || true
+        return 1
+    fi
+    rm -f "$backup_file"
+
+    # Rules place future workspaces. Move existing ones to match the profile.
+    workspaces_json="$(hyprctl -j workspaces)"
+    while IFS= read -r workspace; do
+        local target="$primary"
+        if [[ -n "$secondary" && "$workspace" -ge 6 ]]; then
+            target="$secondary"
+        fi
+        move_output="$(hyprctl eval "hl.dispatch(hl.dsp.workspace.move({ workspace = $workspace, monitor = \"$target\" }))" 2>&1)"
+        if [[ "$move_output" != ok ]]; then
+            echo "Display manager: could not move workspace $workspace: $move_output" >&2
+            return 1
+        fi
+    done < <(jq -r '.[] | select(.id > 0) | .id' <<<"$workspaces_json")
+
+    systemctl --user try-restart waybar.service >/dev/null 2>&1 || true
+    message="$mode"
+    [[ "$mode" != Extend ]] || message="$mode ($align)"
+    notify-send "Display Profile" "Applied: $message" >/dev/null 2>&1 || true
 }
 
-# --- DIRECT MODES ---
 case "${1:-}" in
-    --auto-extend)
-        apply_layout "Extend" "External Right"
-        exit 0
+    --auto-extend) apply_layout "Extend" "External Right" ;;
+    --auto-internal|--internal-only) apply_layout "Internal Only" ;;
+    --auto-start)
+        if [[ -z "$external" && -f "$profile_file" ]] \
+            && grep -Eq '^-- mode: (Extend|Mirror|External Only)$' "$profile_file"; then
+            apply_layout "Internal Only"
+        fi
         ;;
-    --auto-internal)
-        apply_layout "Internal Only" "Standard"
-        exit 0
+    --external-only) apply_layout "External Only" ;;
+    --mirror) apply_layout "Mirror" ;;
+    "")
+        if [[ -z "$external" ]]; then
+            apply_layout "Internal Only"
+            exit 0
+        fi
+        choice="$(printf '%s\n' 'Extend' 'Mirror' 'External Only' 'Internal Only' | rofi -dmenu -i -p 'Mode:')"
+        if [[ "$choice" == Extend ]]; then
+            align="$(printf '%s\n' 'External Right' 'External Left' 'External Top' 'External Bottom' | rofi -dmenu -i -p 'Where is the external monitor?')"
+            [[ -z "$align" ]] || apply_layout Extend "$align"
+        elif [[ -n "$choice" ]]; then
+            apply_layout "$choice"
+        fi
         ;;
-    --internal-only)
-        apply_layout "Internal Only" "Standard"
-        exit 0
-        ;;
-    --external-only)
-        apply_layout "External Only" "Standard"
-        exit 0
-        ;;
-    --mirror)
-        apply_layout "Mirror" "Standard"
-        exit 0
-        ;;
+    *) echo "Unknown option: $1" >&2; exit 2 ;;
 esac
-
-# --- MENU SYSTEM ---
-MAIN_OPTIONS="Extend\nMirror\nExternal Only\nInternal Only"
-CHOICE=$(echo -e "$MAIN_OPTIONS" | rofi -dmenu -i -p "Mode:")
-
-if [[ "$CHOICE" == "Extend" ]]; then
-    ALIGN_OPTIONS="External Right\nExternal Left\nExternal Top\nExternal Bottom"
-    ALIGN_CHOICE=$(echo -e "$ALIGN_OPTIONS" | rofi -dmenu -i -p "Where is the external monitor?")
-    [[ -n "$ALIGN_CHOICE" ]] && apply_layout "Extend" "$ALIGN_CHOICE"
-elif [[ -n "$CHOICE" ]]; then
-    apply_layout "$CHOICE" "Standard"
-fi

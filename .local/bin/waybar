@@ -1,0 +1,2 @@
+#!/usr/bin/env sh
+exec env LD_PRELOAD="${XDG_CONFIG_HOME:-$HOME/.config}/waybar/hyprland_compat.so" /usr/bin/waybar "$@"

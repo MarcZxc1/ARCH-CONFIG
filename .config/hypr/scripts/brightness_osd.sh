@@ -9,6 +9,7 @@ flock -n 201 || exit 1
 BRIGHTNESS=$(brightnessctl g)
 MAX_BRIGHTNESS=$(brightnessctl m)
 PERCENT=$(( BRIGHTNESS * 100 / MAX_BRIGHTNESS ))
+LABEL="${1:-${PERCENT}%}"
 
 [ $PERCENT -gt 100 ] && PERCENT=100
 
@@ -49,6 +50,6 @@ cat <<SVG > $FILE
 </svg>
 SVG
 
-notify-send -a "OSD" -h string:x-canonical-private-synchronous:brightness -i $FILE " " "${PERCENT}%" -t 1000
+notify-send -a "OSD" -h string:x-canonical-private-synchronous:brightness -i $FILE " " "$LABEL" -t 1000
 
 sleep 0.05

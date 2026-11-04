@@ -1,19 +1,5 @@
-#!/bin/bash
-
-# ~/.config/hypr/scripts/start.sh
-# Windows-like startup script
-
-# Kill already running processes to avoid duplicates
-killall -q waybar dunst nm-applet blueman-applet udiskie
-
-# Start taskbar and notifications
-waybar &
-dunst &
-
-# Start system tray applets
-nm-applet --indicator &
-blueman-applet &
-udiskie &
-
-# Set up hyprswitch (Alt+Tab Switcher) daemon
-hyprswitch init --show-title &
+#!/usr/bin/env bash
+# Compatibility entry point: UWSM and systemd own the graphical session.
+set -euo pipefail
+systemctl --user start waybar.service mako.service hypridle.service \
+    awww-daemon.service polkit-gnome.service udiskie.service

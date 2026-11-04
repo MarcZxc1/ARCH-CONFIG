@@ -1,0 +1,4 @@
+# Currently installed outside the official repositories.
+arc-gtk-theme
+hyprshade
+brave-origin-nightly-bin

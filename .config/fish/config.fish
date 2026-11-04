@@ -7,8 +7,6 @@ fish_add_path -g ~/explore/flutter/bin
 fish_add_path -g ~/.cargo/bin
 set fish_greeting ""
 
-starship init fish | source
-
 # --- INIT SCRIPTS ---
 # Initialize Pyenv
 if command -v pyenv 1>/dev/null 2>&1
@@ -23,6 +21,8 @@ end
 # --- ALIASES ---
 alias py='python3'
 alias pyy='python3.14'
+alias waydroid='/usr/bin/python3 /usr/bin/waydroid'
+alias waydroid-exit='waydroid session stop'
 alias cls='clear'
 alias ls='ls --color=auto'
 alias ll='ls -lh --color=auto'
@@ -46,6 +46,11 @@ alias push-config='/usr/bin/git --git-dir=$HOME/.dotfiles.git/ --work-tree=$HOME
 alias dps='docker ps'
 alias drm='docker rm -f'
 alias codexsession='tmux new -A -s codex'
+alias lnvim='env NVIM_APPNAME=nvim-lazy nvim'
+alias thesis='cd Desktop/thesis/SNUHI\ Thesis\ Vault && agy'
+alias thesis-codex='cd Desktop/thesis/SNUHI\ Thesis\ Vault && codex resume'
+alias learn='cd Documents/vault/PROJECT-BASED\ LEARNING && agy'
+alias master='cd Documents/vault/ALTER\ EGO/ && agy'
 
 # --- FUNCTIONS ---
 function current_time
@@ -111,4 +116,3 @@ fish_add_path $HOME/.grok/bin
 # <<< grok installer <<<
 
 # opencode
-fish_add_path /home/marc/.opencode/bin

@@ -1,0 +1,3 @@
+# Hyprland-specific cursor environment imported by UWSM.
+export HYPRCURSOR_THEME=Adwaita
+export HYPRCURSOR_SIZE=24

@@ -8,16 +8,18 @@ hl.monitor({
 
 hl.config({
     general = {
-        gaps_in = 0,
-        gaps_out = 0,
-        border_size = 1,
-        col = {
-            active_border = "rgba(888888ee)",
-            inactive_border = "rgba(444444aa)",
-        },
-        -- Monocle is Hyprland's native full-work-area window stack. It keeps
-        -- the familiar maximized-window workflow without per-window IPC.
-        layout = "monocle",
+        -- Subtle separation makes tiled panes readable on the laptop screen.
+        gaps_in = 4,
+        gaps_out = 6,
+        border_size = 0,
+        layout = "dwindle",
+    },
+
+    dwindle = {
+        -- Keep a pane's orientation stable as other windows open and close.
+        preserve_split = true,
+        -- Put newly opened panes to the right or below the active pane.
+        force_split = 2,
     },
 
     decoration = {
@@ -36,14 +38,16 @@ hl.config({
 
     input = {
         kb_layout = "us",
-        follow_mouse = 1,
+        -- Clicking chooses focus; the pointer must not undo keyboard switching.
+        follow_mouse = 0,
+        float_switch_override_focus = 0,
         touchpad = {
             natural_scroll = true,
             tap_to_click = true,
-            middle_button_emulation = true,
+            middle_button_emulation = false,
             disable_while_typing = true,
-            drag_lock = true,
-            clickfinger_behavior = true,
+            drag_lock = false,
+            clickfinger_behavior = false,
             scroll_factor = 1.0,
             tap_and_drag = true,
         },
@@ -55,15 +59,45 @@ hl.config({
         warp_on_toggle_special = 0,
     },
 
+    group = {
+        auto_group = true,
+        col = {
+            border_active = "rgba(00000000)",
+            border_inactive = "rgba(00000000)",
+            border_locked_active = "rgba(00000000)",
+            border_locked_inactive = "rgba(00000000)",
+        },
+        groupbar = {
+            enabled = true,
+            render_titles = true,
+            height = 20,
+            font_size = 10,
+            stacked = false,
+            -- Titles show lock state without a colored line or background.
+            indicator_height = 0,
+            indicator_gap = 0,
+            gradients = false,
+            font_weight_active = "bold",
+            text_color = "rgba(e6e6e6ff)",
+            text_color_inactive = "rgba(999999ff)",
+            text_color_locked_active = "rgba(8ab4f8ff)",
+            text_color_locked_inactive = "rgba(748aabff)",
+        },
+    },
+
     misc = {
         disable_hyprland_logo = true,
         disable_splash_rendering = true,
         force_default_wallpaper = 0,
         background_color = "0x1a1b26",
         focus_on_activate = true,
-        on_focus_under_fullscreen = 2,
-        exit_window_retains_fullscreen = false,
+        -- Transfer the large view to the next app instead of shrinking it.
+        on_focus_under_fullscreen = 1,
+        -- Closing the large window keeps its replacement maximized/fullscreen.
+        exit_window_retains_fullscreen = true,
+        allow_session_lock_restore = false,
     },
+
 })
 
 -- Keep normal windows/workspaces instant while retaining lightweight OSD and

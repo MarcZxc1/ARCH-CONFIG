@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+
+case "${1:-}" in
+    performance)
+        platform_profile=performance
+        epp=performance
+        ;;
+    balanced)
+        platform_profile=balanced
+        epp=balance_performance
+        ;;
+    power)
+        platform_profile=quiet
+        epp=power
+        ;;
+    *)
+        echo "Usage: $0 {performance|balanced|power}" >&2
+        exit 2
+        ;;
+esac
+
+if [ -w /sys/firmware/acpi/platform_profile ]; then
+    if [ -r /sys/firmware/acpi/platform_profile_choices ] \
+        && ! tr ' ' '\n' < /sys/firmware/acpi/platform_profile_choices \
+            | grep -qx "$platform_profile"; then
+        echo "Unsupported platform profile: $platform_profile" >&2
+        exit 1
+    fi
+    printf '%s\n' "$platform_profile" > /sys/firmware/acpi/platform_profile
+fi
+
+/usr/bin/cpupower set -e "$epp" >/dev/null

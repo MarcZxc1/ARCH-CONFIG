@@ -15,6 +15,9 @@ case "${1:-} ${2:-}" in
         /usr/bin/cat "${MOCK_CLIENTS_JSON:?}"
         ;;
     "eval "*)
+        if [ -n "${MOCK_EVAL_RUNNER:-}" ]; then
+            lua "$MOCK_EVAL_RUNNER" "${2:-}" || exit 1
+        fi
         exit "${MOCK_EVAL_STATUS:-0}"
         ;;
     *)
