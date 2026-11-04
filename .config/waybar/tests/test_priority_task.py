@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from datetime import datetime
 import importlib.util
 import json
 import os
@@ -64,7 +65,8 @@ class PriorityTaskTests(unittest.TestCase):
             {"id": "first", "text": "Finished", "done": True},
             {"id": "second", "text": "Pending", "done": False}]}
         legacy = self.legacy_json(original)
-        self.assertEqual(task.read_state(), {"priority": "second", "tasks": original["tasks"]})
+        self.assertEqual(task.read_state(), {"priority": "second", "tasks": [
+            {**item, "due_date": None, "due_time": None} for item in original["tasks"]]})
         task.add_task("New task")
         task.change_task("first", "delete")
         self.assertEqual(len(task.read_state()["tasks"]), 2)
@@ -141,7 +143,7 @@ class PriorityTaskTests(unittest.TestCase):
     def test_future_schema_is_preserved_and_rejected(self):
         task.add_task("Original")
         with closing(sqlite3.connect(task.state_file())) as connection:
-            connection.execute("PRAGMA user_version = 2")
+            connection.execute("PRAGMA user_version = 3")
         with self.assertRaises(ValueError):
             task.add_task("Another task")
         with closing(sqlite3.connect(task.state_file())) as connection:
@@ -161,15 +163,94 @@ class PriorityTaskTests(unittest.TestCase):
         app.build_window()  # Construct widgets without mapping a window on the desktop.
         self.addCleanup(app.window.destroy)
         app.entry.set_text("A typed checklist item")
+        app.due_fields.day.set_text("2026-12-01")
+        app.due_fields.clock.set_text("14:30")
         app.entry.emit("activate")
         self.assertEqual(task.read_state()["tasks"][0]["text"], "A typed checklist item")
+        self.assertEqual(task.read_state()["tasks"][0]["due_date"], "2026-12-01")
+        self.assertEqual(task.read_state()["tasks"][0]["due_time"], "14:30")
         self.assertEqual(app.entry.get_text(), "")
+        self.assertEqual(app.due_fields.get_due(), (None, None))
         checkbox = app.rows.get_children()[0].get_children()[0]
         checkbox.set_active(True)
         self.assertTrue(task.read_state()["tasks"][0]["done"])
         checkbox = app.rows.get_children()[0].get_children()[0]
         checkbox.set_active(False)
         self.assertFalse(task.read_state()["tasks"][0]["done"])
+
+    def test_v1_database_upgrade_preserves_existing_tasks_and_priority(self):
+        path = task.state_file()
+        path.parent.mkdir(parents=True)
+        with closing(sqlite3.connect(path)) as connection:
+            connection.executescript("""
+                CREATE TABLE tasks(id TEXT PRIMARY KEY, text TEXT NOT NULL, done INTEGER NOT NULL, position INTEGER UNIQUE);
+                CREATE TABLE preferences(id INTEGER PRIMARY KEY, priority TEXT REFERENCES tasks(id) ON DELETE SET NULL);
+                INSERT INTO tasks VALUES ('old', 'Existing task', 1, 5);
+                INSERT INTO tasks VALUES ('pending', 'Pending task', 0, 8);
+                INSERT INTO preferences VALUES (1, 'pending');
+                PRAGMA user_version = 1;
+            """)
+        state = task.read_state()
+        self.assertEqual(state["priority"], "pending")
+        self.assertEqual([item["id"] for item in state["tasks"]], ["old", "pending"])
+        self.assertTrue(state["tasks"][0]["done"])
+        self.assertTrue(all(item["due_date"] is None and item["due_time"] is None for item in state["tasks"]))
+        with task.database() as connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual([row[0] for row in connection.execute("SELECT position FROM tasks ORDER BY position")], [5, 8])
+
+    def test_due_date_validation_and_time_requires_date(self):
+        self.assertEqual(task.normalize_due("2028-02-29", "00:00"), ("2028-02-29", "00:00"))
+        for day, clock in [("2026-02-29", None), ("2026-11-04", "24:00"), (None, "09:00"), ("20261104", None)]:
+            with self.subTest(day=day, clock=clock), self.assertRaises(ValueError):
+                task.normalize_due(day, clock)
+
+    def test_date_only_becomes_overdue_after_the_due_day(self):
+        now = datetime(2026, 11, 4, 23, 59, tzinfo=task.TIMEZONE)
+        item = {"done": False, "due_date": "2026-11-04", "due_time": None}
+        self.assertFalse(task.is_overdue(item, now))
+        self.assertIn("today", task.due_label(item, now))
+        item["due_date"] = "2026-11-03"
+        self.assertTrue(task.is_overdue(item, now))
+        item["done"] = True
+        self.assertFalse(task.is_overdue(item, now))
+
+    def test_timed_tasks_use_manila_time_and_waybar_marks_overdue_priority(self):
+        now = datetime(2026, 11, 4, 14, 31, tzinfo=task.TIMEZONE)
+        task.add_task("Timed task", due_date="2026-11-04", due_time="14:30")
+        item = task.read_state()["tasks"][0]
+        self.assertTrue(task.is_overdue(item, now))
+        with patch.object(task, "local_now", return_value=now):
+            summary = task.render()
+        self.assertIn("overdue", summary["class"])
+        self.assertIn("14:30", summary["tooltip"])
+        self.assertIn("Overdue", summary["tooltip"])
+
+    def test_editing_preserves_or_explicitly_removes_due_fields(self):
+        task.add_task("Task", due_date="2026-12-01", due_time="10:15")
+        task_id = task.read_state()["tasks"][0]["id"]
+        task.change_task(task_id, "edit", "Revised task")
+        self.assertEqual(task.read_state()["tasks"][0]["due_time"], "10:15")
+        with self.assertRaises(ValueError):
+            task.change_task(task_id, "edit", "Invalid edit", due_date=None)
+        self.assertEqual(task.read_state()["tasks"][0]["text"], "Revised task")
+        task.change_task(task_id, "edit", "Undated task", due_date=None, due_time=None)
+        self.assertIsNone(task.read_state()["tasks"][0]["due_date"])
+        self.assertIsNone(task.read_state()["tasks"][0]["due_time"])
+
+    def test_identical_titles_on_different_dates_are_separate_tasks(self):
+        task.add_task("Study", due_date="2026-12-01")
+        task.add_task("Study", due_date="2026-12-02")
+        task.add_task("Study", due_date="2026-12-01")
+        self.assertEqual(len(task.read_state()["tasks"]), 2)
+
+    def test_due_order_keeps_priority_first_then_earliest_due(self):
+        task.add_task("Priority")
+        task.add_task("Later", due_date="2026-12-02")
+        task.add_task("Earlier", due_date="2026-12-01", due_time="09:00")
+        task.add_task("No date")
+        self.assertEqual([item["text"] for item in task.ordered_tasks(task.read_state())],
+                         ["Priority", "Earlier", "Later", "No date"])
 
 
 if __name__ == "__main__":

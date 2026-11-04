@@ -21,6 +21,9 @@ The checklist is private local SQLite storage in
 `${XDG_STATE_HOME:-~/.local/state}/waybar/priority-tasks.sqlite3`.
 Click the task module to open its GTK checkbox window. Type tasks in the entry
 field, tick or untick checkboxes, and use the star, edit, and delete buttons.
+Optional date/time fields and a calendar picker set due dates in Manila time.
+Pending overdue tasks are marked red; dates and times can be edited or cleared.
+The module refreshes once per minute to keep time-based labels up to date.
 Previous JSON/text storage is imported once and left intact as a backup.
 The launcher uses a UWSM application scope. Click the clock to toggle the live
 Google Calendar app-mode popup using your existing Brave profile. Its special

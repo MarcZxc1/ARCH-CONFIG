@@ -73,10 +73,16 @@ Their existing shortcuts and shell helpers are retained.
 
 - Click the task module to open the checklist window. Type in the text field
   and press Enter or **Add** to save a task.
+- Optionally enter a due date (`YYYY-MM-DD`) and time (`HH:MM`, 24-hour).
+  The calendar icon picks a date; the clear button removes both fields.
+  Use the pencil button to change a task's date or time later.
 - Tick a checkbox to complete a task; untick it to reopen the task.
 - Click a task's star to select or clear the priority. Pencil and trash buttons
   edit or delete that task. Completed tasks remain in the checklist.
 - The bar shows the selected priority and pending count. Hover to see the checklist.
+- Due dates appear beneath tasks and in the tooltip. Overdue pending tasks are
+  marked in red; a date without a time becomes overdue after that day ends.
+  Tasks use `Asia/Manila`. Priority stays first, followed by the earliest due tasks.
 - The center shows the weekday, date, and 24-hour time in `Asia/Manila`.
 - Click the date/time to show or hide a floating Google Calendar popup over
   the desktop. This is the live Google Calendar interface in Brave app mode,
@@ -97,12 +103,15 @@ original files remain as backups. Python's built-in SQLite module handles
 storage, and GTK 3/PyGObject supplies the checkbox window. No database server
 or separate SQLite command-line package is needed.
 
-The window runs only while open. Task changes signal Waybar directly instead
-of running a background polling loop. The terminal commands can add a task,
-add and select a priority, or open the checklist:
+The window runs only while open. Task changes signal Waybar immediately; a
+lightweight once-per-minute refresh keeps due/overdue labels current. There is
+no separate scheduling service. Dates are stored locally in SQLite; existing
+tasks stay undated during the schema upgrade. The terminal commands can add a
+task, add and select a priority, or open the checklist:
 
 ```sh
 ~/.config/waybar/scripts/priority_task.py add "Read the related work"
+~/.config/waybar/scripts/priority_task.py add "Submit the draft" --date 2026-11-10 --time 17:00
 ~/.config/waybar/scripts/priority_task.py set "Finish the next thesis section"
 ~/.config/waybar/scripts/priority_task.py list
 ```

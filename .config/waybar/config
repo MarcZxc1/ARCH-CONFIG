@@ -24,6 +24,7 @@
         "exec": "$HOME/.config/waybar/scripts/priority_task.py show",
         "return-type": "json",
         "signal": 8,
+        "interval": 60,
         "format": "{}",
         "max-length": 28,
         "tooltip": true,

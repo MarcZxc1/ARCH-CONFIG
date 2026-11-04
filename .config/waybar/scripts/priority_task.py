@@ -2,6 +2,7 @@
 """SQLite-backed checklist and Waybar summary; task data stays outside Git."""
 import argparse
 from contextlib import contextmanager
+from datetime import date, datetime, time, timedelta
 import html
 import json
 import os
@@ -9,6 +10,11 @@ from pathlib import Path
 import sqlite3
 import subprocess
 import uuid
+from zoneinfo import ZoneInfo
+
+TIMEZONE = ZoneInfo("Asia/Manila")
+SCHEMA_VERSION = 2
+UNSET = object()
 
 
 def state_file():
@@ -17,6 +23,52 @@ def state_file():
 
 def clean_text(text):
     return " ".join(text.split())[:300]
+
+
+def local_now():
+    return datetime.now(TIMEZONE)
+
+
+def normalize_due(due_date=None, due_time=None):
+    due_date = (due_date or "").strip() or None
+    due_time = (due_time or "").strip() or None
+    if due_time and not due_date:
+        raise ValueError("Choose a date before adding a time.")
+    if due_date:
+        try:
+            parsed = date.fromisoformat(due_date)
+            if parsed.isoformat() != due_date:
+                raise ValueError()
+        except ValueError:
+            raise ValueError("Use a valid date in YYYY-MM-DD format.") from None
+    if due_time:
+        try:
+            parsed = time.fromisoformat(due_time)
+            if parsed.strftime("%H:%M") != due_time:
+                raise ValueError()
+        except ValueError:
+            raise ValueError("Use a valid 24-hour time in HH:MM format.") from None
+    return due_date, due_time
+
+
+def is_overdue(item, now=None):
+    if item["done"] or not item.get("due_date"):
+        return False
+    now = now or local_now()
+    if not item.get("due_time"):
+        return date.fromisoformat(item["due_date"]) < now.date()
+    due = datetime.combine(date.fromisoformat(item["due_date"]), time.fromisoformat(item["due_time"]), TIMEZONE)
+    return due < now
+
+
+def due_label(item, now=None):
+    if not item.get("due_date"):
+        return ""
+    now = now or local_now()
+    day = date.fromisoformat(item["due_date"])
+    day_text = "today" if day == now.date() else "tomorrow" if day == now.date() + timedelta(days=1) else day.strftime("%d %b %Y")
+    prefix = "Overdue" if is_overdue(item, now) else "Due"
+    return prefix + " " + day_text + (" · " + item["due_time"] if item.get("due_time") else "")
 
 
 def legacy_state():
@@ -44,7 +96,10 @@ def initialize(connection):
     connection.execute("BEGIN IMMEDIATE")
     try:
         # Recheck under the write lock if another process initialized first.
-        if connection.execute("PRAGMA user_version").fetchone()[0] == 0:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version > SCHEMA_VERSION:
+            raise ValueError(f"Unsupported checklist database version: {version}")
+        if version == 0:
             state = legacy_state()
             connection.execute("""CREATE TABLE tasks (
                 id TEXT PRIMARY KEY NOT NULL,
@@ -63,7 +118,12 @@ def initialize(connection):
             if not any(item["id"] == priority and not item["done"] for item in state["tasks"]):
                 priority = None
             connection.execute("INSERT INTO preferences(id, priority) VALUES (1, ?)", (priority,))
-            connection.execute("PRAGMA user_version = 1")
+            version = 1
+        if version == 1:
+            connection.execute("ALTER TABLE tasks ADD COLUMN due_date TEXT")
+            connection.execute("""ALTER TABLE tasks ADD COLUMN due_time TEXT
+                                  CHECK(due_time IS NULL OR due_date IS NOT NULL)""")
+            connection.execute("PRAGMA user_version = 2")
         connection.commit()
     except Exception:
         connection.rollback()
@@ -86,9 +146,9 @@ def database(write=False):
     try:
         connection.execute("PRAGMA foreign_keys = ON")
         version = connection.execute("PRAGMA user_version").fetchone()[0]
-        if version == 0:
+        if version < SCHEMA_VERSION:
             initialize(connection)
-        elif version != 1:
+        elif version != SCHEMA_VERSION:
             raise ValueError(f"Unsupported checklist database version: {version}")
         connection.execute("BEGIN IMMEDIATE" if write else "BEGIN")
         yield connection
@@ -106,22 +166,27 @@ def notify_bar():
 
 def read_state():
     with database() as connection:
-        tasks = [{"id": row["id"], "text": row["text"], "done": bool(row["done"])}
-                 for row in connection.execute("SELECT id, text, done FROM tasks ORDER BY position")]
+        tasks = [{"id": row["id"], "text": row["text"], "done": bool(row["done"]),
+                  "due_date": row["due_date"], "due_time": row["due_time"]}
+                 for row in connection.execute("SELECT id, text, done, due_date, due_time FROM tasks ORDER BY position")]
         priority = connection.execute("SELECT priority FROM preferences WHERE id = 1").fetchone()[0]
     return {"priority": priority, "tasks": tasks}
 
 
-def add_task(text, priority=False):
+def add_task(text, priority=False, due_date=None, due_time=None):
     text = clean_text(text)
     if not text:
         return
+    due_date, due_time = normalize_due(due_date, due_time)
     with database(write=True) as connection:
-        existing = connection.execute("SELECT id FROM tasks WHERE text = ? AND done = 0 ORDER BY position LIMIT 1", (text,)).fetchone()
+        existing = connection.execute("""SELECT id FROM tasks WHERE text = ? AND done = 0
+                                         AND due_date IS ? AND due_time IS ? ORDER BY position LIMIT 1""",
+                                      (text, due_date, due_time)).fetchone()
         task_id = existing[0] if existing else uuid.uuid4().hex
         if existing is None:
             position = connection.execute("SELECT coalesce(max(position), -1) + 1 FROM tasks").fetchone()[0]
-            connection.execute("INSERT INTO tasks(id, text, position) VALUES (?, ?, ?)", (task_id, text, position))
+            connection.execute("INSERT INTO tasks(id, text, position, due_date, due_time) VALUES (?, ?, ?, ?, ?)",
+                               (task_id, text, position, due_date, due_time))
         current = connection.execute("SELECT priority FROM preferences WHERE id = 1").fetchone()[0]
         if priority or current is None:
             connection.execute("UPDATE preferences SET priority = ? WHERE id = 1", (task_id,))
@@ -134,15 +199,18 @@ def clear_priority():
     notify_bar()
 
 
-def change_task(task_id, action, text=None):
+def change_task(task_id, action, text=None, due_date=UNSET, due_time=UNSET):
     with database(write=True) as connection:
-        item = connection.execute("SELECT done FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        item = connection.execute("SELECT done, due_date, due_time FROM tasks WHERE id = ?", (task_id,)).fetchone()
         if item is None:
             return
         if action == "priority" and not item["done"]:
             connection.execute("UPDATE preferences SET priority = ? WHERE id = 1", (task_id,))
         elif action == "edit" and clean_text(text or ""):
-            connection.execute("UPDATE tasks SET text = ? WHERE id = ?", (clean_text(text), task_id))
+            day, clock = normalize_due(item["due_date"] if due_date is UNSET else due_date,
+                                       item["due_time"] if due_time is UNSET else due_time)
+            connection.execute("UPDATE tasks SET text = ?, due_date = ?, due_time = ? WHERE id = ?",
+                               (clean_text(text), day, clock, task_id))
         elif action in ("toggle", "complete", "reopen"):
             done = not item["done"] if action == "toggle" else action == "complete"
             connection.execute("UPDATE tasks SET done = ? WHERE id = ?", (int(done), task_id))
@@ -157,13 +225,15 @@ def change_task(task_id, action, text=None):
 
 
 def ordered_tasks(state):
-    return sorted(state["tasks"], key=lambda item: (item["done"], item["id"] != state["priority"]))
+    return sorted(state["tasks"], key=lambda item: (item["done"], item["id"] != state["priority"],
+                                                   item.get("due_date") or "9999-12-31", item.get("due_time") or "23:59"))
 
 
 def render():
     state = read_state()
     pending = [item for item in ordered_tasks(state) if not item["done"]]
     priority = next((item["text"] for item in pending if item["id"] == state["priority"]), "")
+    priority_item = next((item for item in pending if item["id"] == state["priority"]), None)
     label = priority or ("Choose priority" if pending else "Add tasks")
     done = len(state["tasks"]) - len(pending)
     lines = [f"<b>Checklist</b> · {done}/{len(state['tasks'])} complete"]
@@ -171,13 +241,16 @@ def render():
         marker = "☑" if item["done"] else "☐"
         star = " ★" if item["id"] == state["priority"] else ""
         lines.append(marker + " " + html.escape(item["text"]) + star)
+        if item.get("due_date"):
+            lines.append("    " + html.escape(due_label(item)))
     if not state["tasks"]:
         lines.append("Type a task in the checklist to get started.")
     if len(state["tasks"]) > 20:
         lines.append(f"… and {len(state['tasks']) - 20} more")
     lines.append("\nClick: open checklist · Tick boxes to complete tasks")
+    classes = ["active", "overdue"] if priority_item and is_overdue(priority_item) else "active" if pending else "empty"
     return {"text": "󰓾 " + html.escape(label) + (f" · {len(pending)}" if pending else ""),
-            "tooltip": "\n".join(lines), "class": "active" if pending else "empty"}
+            "tooltip": "\n".join(lines), "class": classes}
 
 
 def main():
@@ -188,13 +261,15 @@ def main():
     for action in ("set", "add"):
         setter = subparsers.add_parser(action)
         setter.add_argument("text", nargs="*")
+        setter.add_argument("--date", help="Optional due date: YYYY-MM-DD")
+        setter.add_argument("--time", help="Optional due time: HH:MM, Asia/Manila")
     args = parser.parse_args()
     if args.action in (None, "show"):
         print(json.dumps(render(), ensure_ascii=False))
     elif args.action == "clear":
         clear_priority()
     elif args.action in ("set", "add") and args.text:
-        add_task(" ".join(args.text), priority=args.action == "set")
+        add_task(" ".join(args.text), priority=args.action == "set", due_date=args.date, due_time=args.time)
     else:
         from checklist_window import open_checklist
         open_checklist()

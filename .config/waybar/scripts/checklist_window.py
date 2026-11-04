@@ -6,8 +6,61 @@ import sys
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gio, Gtk, Pango
+from gi.repository import Gio, GLib, Gtk, Pango
 import priority_task as store
+
+
+class DueFields(Gtk.Box):
+    def __init__(self, due_date=None, due_time=None):
+        super().__init__(spacing=8)
+        self.pack_start(Gtk.Label(label="Due:", xalign=0), False, False, 0)
+        self.day = Gtk.Entry(placeholder_text="YYYY-MM-DD", width_chars=11, max_length=10)
+        self.day.set_size_request(145, -1)
+        self.day.set_text(due_date or "")
+        self.day.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, "x-office-calendar-symbolic")
+        self.day.set_tooltip_text("Optional due date. Type it or click the calendar icon.")
+        self.day.connect("icon-press", self.pick_date)
+        self.pack_start(self.day, False, False, 0)
+        self.clock = Gtk.Entry(placeholder_text="HH:MM", width_chars=6, max_length=5)
+        self.clock.set_text(due_time or "")
+        self.clock.set_tooltip_text("Optional 24-hour time, in Manila time.")
+        self.pack_start(self.clock, False, False, 0)
+        clear = Gtk.Button.new_from_icon_name("edit-clear-symbolic", Gtk.IconSize.BUTTON)
+        clear.set_tooltip_text("Remove date and time")
+        clear.connect("clicked", lambda button: self.clear())
+        self.pack_start(clear, False, False, 0)
+
+    def clear(self):
+        self.day.set_text("")
+        self.clock.set_text("")
+
+    def get_due(self):
+        return store.normalize_due(self.day.get_text(), self.clock.get_text())
+
+    def pick_date(self, entry, position, event):
+        popover = Gtk.Popover.new(self.day)
+        popover.connect("closed", lambda widget: widget.destroy())
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        calendar = Gtk.Calendar()
+        try:
+            day, unused = store.normalize_due(self.day.get_text())
+            day = store.date.fromisoformat(day) if day else store.local_now().date()
+        except ValueError:
+            day = store.local_now().date()
+        calendar.select_month(day.month - 1, day.year)
+        calendar.select_day(day.day)
+        box.pack_start(calendar, True, True, 0)
+        use_date = Gtk.Button(label="Use selected date")
+        def selected(widget):
+            year, month, day = calendar.get_date()
+            self.day.set_text(store.date(year, month + 1, day).isoformat())
+            popover.popdown()
+        use_date.connect("clicked", selected)
+        calendar.connect("day-selected-double-click", selected)
+        box.pack_start(use_date, False, False, 0)
+        popover.add(box)
+        popover.show_all()
+        popover.popup()
 
 
 class Checklist(Gtk.Application):
@@ -43,6 +96,10 @@ class Checklist(Gtk.Application):
         add_row.pack_start(self.entry, True, True, 0)
         add_row.pack_start(add_button, False, False, 0)
         box.pack_start(add_row, False, False, 0)
+        self.due_fields = DueFields()
+        self.due_fields.day.connect("activate", self.add_task)
+        self.due_fields.clock.connect("activate", self.add_task)
+        box.pack_start(self.due_fields, False, False, 0)
         self.error = Gtk.Label(xalign=0, wrap=True)
         self.error.set_no_show_all(True)
         box.pack_start(self.error, False, False, 0)
@@ -51,13 +108,20 @@ class Checklist(Gtk.Application):
         self.rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         scroll.add(self.rows)
         box.pack_start(scroll, True, True, 0)
-        hint = Gtk.Label(label="Tick a box to complete a task. ★ marks your priority.", xalign=0)
+        hint = Gtk.Label(label="★ marks priority. Dates and times use Manila time.", xalign=0)
         hint.get_style_context().add_class("dim-label")
         box.pack_start(hint, False, False, 0)
+        self.refresh_timer = GLib.timeout_add_seconds(60, self.refresh_due)
+        self.window.connect("destroy", lambda window: GLib.source_remove(self.refresh_timer))
 
-    def save(self, callback, *args):
+    def refresh_due(self):
+        if self.window.is_visible():
+            self.refresh()
+        return True
+
+    def save(self, callback, *args, **kwargs):
         try:
-            callback(*args)
+            callback(*args, **kwargs)
         except (OSError, ValueError, sqlite3.Error) as error:
             print(f"Checklist: {error}", file=sys.stderr)
             self.error.set_text("The change could not be saved. Please try again.")
@@ -69,8 +133,15 @@ class Checklist(Gtk.Application):
 
     def add_task(self, widget):
         text = store.clean_text(self.entry.get_text())
-        if text and self.save(store.add_task, text):
+        try:
+            due_date, due_time = self.due_fields.get_due()
+        except ValueError as error:
+            self.error.set_text(str(error))
+            self.error.show()
+            return
+        if text and self.save(store.add_task, text, due_date=due_date, due_time=due_time):
             self.entry.set_text("")
+            self.due_fields.clear()
         self.entry.grab_focus()
 
     def refresh(self):
@@ -98,7 +169,18 @@ class Checklist(Gtk.Application):
             label.get_style_context().add_class("dim-label")
         else:
             label.set_text(item["text"])
-        check.add(label)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        content.pack_start(label, False, False, 0)
+        if item.get("due_date"):
+            due = Gtk.Label(xalign=0, wrap=True)
+            text = store.due_label(item)
+            if store.is_overdue(item):
+                due.set_markup('<span size="small" foreground="#e05a6a">' + html.escape(text) + '</span>')
+            else:
+                due.set_markup('<span size="small">' + html.escape(text) + '</span>')
+                due.get_style_context().add_class("dim-label")
+            content.pack_start(due, False, False, 0)
+        check.add(content)
         check.connect("toggled", lambda button: self.save(store.change_task, item["id"],
                                                           "complete" if button.get_active() else "reopen"))
         row.pack_start(check, True, True, 0)
@@ -129,10 +211,28 @@ class Checklist(Gtk.Application):
         entry.set_margin_end(12)
         entry.connect("changed", lambda widget: dialog.set_response_sensitive(Gtk.ResponseType.OK, bool(store.clean_text(widget.get_text()))))
         dialog.get_content_area().add(entry)
+        fields = DueFields(item.get("due_date"), item.get("due_time"))
+        fields.day.set_activates_default(True)
+        fields.clock.set_activates_default(True)
+        fields.set_margin_start(12)
+        fields.set_margin_end(12)
+        fields.set_margin_bottom(12)
+        dialog.get_content_area().add(fields)
+        error_label = Gtk.Label(xalign=0, wrap=True)
+        error_label.set_margin_start(12)
+        error_label.set_margin_end(12)
+        dialog.get_content_area().add(error_label)
         dialog.show_all()
         entry.grab_focus()
-        if dialog.run() == Gtk.ResponseType.OK:
-            self.save(store.change_task, item["id"], "edit", entry.get_text())
+        while dialog.run() == Gtk.ResponseType.OK:
+            try:
+                due_date, due_time = fields.get_due()
+            except ValueError as error:
+                error_label.set_text(str(error))
+                continue
+            if self.save(store.change_task, item["id"], "edit", entry.get_text(), due_date=due_date, due_time=due_time):
+                break
+            error_label.set_text("The change could not be saved. Please try again.")
         dialog.destroy()
 
 

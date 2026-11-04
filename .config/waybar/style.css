@@ -40,6 +40,11 @@ window#waybar {
     border-bottom: 1px solid #8b7ba8;
 }
 
+#custom-priority-task.overdue {
+    color: #e05a6a;
+    border-bottom: 1px solid #e05a6a;
+}
+
 #custom-priority-task:hover, #clock:hover {
     background-color: #252525;
     color: #eeeeee;
