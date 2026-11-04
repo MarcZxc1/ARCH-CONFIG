@@ -60,7 +60,7 @@
         "timezone": "Asia/Manila",
         "format": "󰃭 {:%a, %d %b  ·  %H:%M}",
         "tooltip": true,
-        "tooltip-format": "<big>{:%A, %d %B %Y}</big>\n<tt><small>{calendar}</small></tt>\nClick to open your Google Calendar events",
+        "tooltip-format": "<big>{:%A, %d %B %Y}</big>\n<tt><small>{calendar}</small></tt>\nClick to show or hide Google Calendar",
         "on-click": "$HOME/.config/waybar/scripts/calendar.sh"
     },
     "tray": {

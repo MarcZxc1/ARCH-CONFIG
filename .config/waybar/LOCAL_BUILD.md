@@ -22,5 +22,6 @@ The checklist is private local SQLite storage in
 Click the task module to open its GTK checkbox window. Type tasks in the entry
 field, tick or untick checkboxes, and use the star, edit, and delete buttons.
 Previous JSON/text storage is imported once and left intact as a backup.
-The launcher uses a UWSM application scope. Click the clock to open the live
-Google Calendar website in your default browser.
+The launcher uses a UWSM application scope. Click the clock to toggle the live
+Google Calendar app-mode popup using your existing Brave profile. Its special
+workspace is `calendar_popup`; subsequent clicks reuse the same window.

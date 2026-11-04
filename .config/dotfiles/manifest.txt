@@ -81,11 +81,13 @@
 .config/waybar/config.json
 .config/waybar/hyprland_compat.c
 .config/waybar/scripts/calendar.sh
+.config/waybar/scripts/calendar_popup.py
 .config/waybar/scripts/checklist.sh
 .config/waybar/scripts/checklist_window.py
 .config/waybar/scripts/clock_overlay.sh
 .config/waybar/scripts/priority_task.py
 .config/waybar/style.css
+.config/waybar/tests/test_calendar_popup.py
 .config/waybar/tests/test_priority_task.py
 .config/wireplumber/wireplumber.conf.d/70-bluetooth-audio.conf
 .gitignore

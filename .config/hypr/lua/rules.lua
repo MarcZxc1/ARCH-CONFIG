@@ -128,6 +128,18 @@ hl.window_rule({
 })
 
 hl.window_rule({
+    name = "google-calendar-popup",
+    match = { class = "^(brave-calendar[.]google[.]com__calendar_u_0_r-.*|waybar-google-calendar)$" },
+    workspace = "special:calendar_popup silent",
+    fullscreen_state = "0 0",
+    float = true,
+    center = true,
+    size = { "monitor_w*0.8", "monitor_h*0.82" },
+    max_size = { "monitor_w*0.9", "monitor_h*0.9" },
+    group = "barred",
+})
+
+hl.window_rule({
     name = "checklist-window",
     match = { class = "^(local[.]marc[.]Checklist|priority_task[.]py)$" },
     fullscreen_state = "0 0",

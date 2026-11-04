@@ -78,12 +78,16 @@ Their existing shortcuts and shell helpers are retained.
   edit or delete that task. Completed tasks remain in the checklist.
 - The bar shows the selected priority and pending count. Hover to see the checklist.
 - The center shows the weekday, date, and 24-hour time in `Asia/Manila`.
-- Click the date/time to open the live Google Calendar website in your default
-  browser. Google sign-in stays in that browser; event details are not copied
-  into dotfiles. On a fresh machine, select your default browser and sign in.
+- Click the date/time to show or hide a floating Google Calendar popup over
+  the desktop. This is the live Google Calendar interface in Brave app mode,
+  using your existing browser profile and Google sign-in. On a fresh machine,
+  sign in through that browser profile. Event details are not copied into dotfiles.
 
-The calendar launcher uses a UWSM application scope so restarting Waybar does
-not close a browser launched from the clock.
+The popup lives in `special:calendar_popup` and reuses one window on subsequent
+clicks. It has no normal browser tab strip or address bar. Super+C closes it
+fully; the next clock click opens it again. Hiding the popup keeps its page
+loaded for quick reopening. The launcher runs only on clicks and uses a UWSM
+application scope so restarting Waybar does not close the calendar.
 
 Tasks are stored in SQLite with mode `0600` at
 `${XDG_STATE_HOME:-~/.local/state}/waybar/priority-tasks.sqlite3`. The database
