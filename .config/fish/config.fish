@@ -49,6 +49,8 @@ alias codexsession='tmux new -A -s codex'
 alias lnvim='env NVIM_APPNAME=nvim-lazy nvim'
 alias thesis='cd Desktop/thesis/SNUHI\ Thesis\ Vault && agy'
 alias thesis-codex='cd Desktop/thesis/SNUHI\ Thesis\ Vault && codex resume'
+alias thesis-only='cd Desktop/thesis/SNUHI\ Thesis\ Vault/'
+
 alias learn='cd Documents/vault/PROJECT-BASED\ LEARNING && agy'
 alias master='cd Documents/vault/ALTER\ EGO/ && agy'
 

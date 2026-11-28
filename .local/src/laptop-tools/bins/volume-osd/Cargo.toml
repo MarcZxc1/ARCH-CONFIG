@@ -1,0 +1,7 @@
+[package]
+name = "volume-osd"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+laptop-common = { path = "../../crates/laptop-common" }

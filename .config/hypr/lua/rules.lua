@@ -150,9 +150,12 @@ hl.window_rule({
 })
 
 hl.window_rule({
-    name = "waydroid-fullscreen",
+    name = "waydroid-phone",
     match = { class = "^(Waydroid)$" },
-    fullscreen = true,
+    fullscreen_state = "0 0",
+    float = true,
+    center = true,
+    size = "360 700",
 })
 hl.workspace_rule({
     workspace = "1",

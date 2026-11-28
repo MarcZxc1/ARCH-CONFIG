@@ -3,3 +3,4 @@
 set -euo pipefail
 systemctl --user start waybar.service mako.service hypridle.service \
     awww-daemon.service polkit-gnome.service udiskie.service
+"$(dirname "$0")/restore_volume.sh"

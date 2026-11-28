@@ -1,0 +1,10 @@
+[package]
+name = "brightness-ctl"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+laptop-common = { path = "../../crates/laptop-common" }
+regex = "1.13"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

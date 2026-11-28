@@ -1,3 +1,2 @@
-#!/bin/bash
-
-exec "$(dirname "$0")/brightness_control.py" night
+#!/usr/bin/env bash
+exec "$HOME/.local/bin/brightness-ctl" night

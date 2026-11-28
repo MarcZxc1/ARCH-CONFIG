@@ -93,9 +93,9 @@ apply_layout() {
                 emit_monitor "$external" "$external_position"
                 ;;
         esac
-        for workspace in {1..10}; do
+        for workspace in {1..20}; do
             local target="$primary"
-            if [[ -n "$secondary" && "$workspace" -ge 6 ]]; then
+            if [[ -n "$secondary" && "$workspace" -ge 11 ]]; then
                 target="$secondary"
             fi
             printf 'hl.workspace_rule({ workspace = "%d", monitor = "%s" })\n' "$workspace" "$target"
@@ -118,11 +118,28 @@ apply_layout() {
     fi
     rm -f "$backup_file"
 
+    # Older profiles used 6-10 for the external display. Preserve those
+    # windows when switching to the monitor-local 11-20 namespace.
+    if [[ -n "$secondary" ]]; then
+        local clients_json address target
+        clients_json="$(hyprctl -j clients)"
+        for workspace in {6..10}; do
+            target=$((workspace + 5))
+            while IFS= read -r address; do
+                [[ -n "$address" ]] || continue
+                hyprctl eval \
+                    "hl.dispatch(hl.dsp.window.move({ workspace = $target, follow = false, window = \"address:$address\" }))" \
+                    >/dev/null
+            done < <(jq -r --argjson workspace "$workspace" \
+                '.[] | select(.workspace.id == $workspace) | .address' <<<"$clients_json")
+        done
+    fi
+
     # Rules place future workspaces. Move existing ones to match the profile.
     workspaces_json="$(hyprctl -j workspaces)"
     while IFS= read -r workspace; do
         local target="$primary"
-        if [[ -n "$secondary" && "$workspace" -ge 6 ]]; then
+        if [[ -n "$secondary" && "$workspace" -ge 11 ]]; then
             target="$secondary"
         fi
         move_output="$(hyprctl eval "hl.dispatch(hl.dsp.workspace.move({ workspace = $workspace, monitor = \"$target\" }))" 2>&1)"

@@ -49,9 +49,11 @@ dependencies and apply the desktop configuration:
 
 This performs a full `pacman -Syu --needed` upgrade with the official package
 list, installs the AUR list with `yay`, installs the CPU profile helper using
-`sudo`, enables the Bluetooth system service, builds the Waybar compatibility
-library, and enables the user services.
-For a machine with dependencies already installed, use:
+`sudo`, and enables the Bluetooth system service. It installs the Arch `rust`
+package if `cargo` is missing. Both `--install` and `--apply` build the laptop
+tools into `~/.local/bin`, build the Waybar compatibility library, and enable
+the user services. For a machine with dependencies and Cargo already installed,
+use:
 
 ```sh
 ~/.config/dotfiles/bootstrap.sh --apply
@@ -109,6 +111,10 @@ original files remain as backups. Python's built-in SQLite module handles
 storage, and GTK 3/PyGObject supplies the checkbox window. No database server
 or separate SQLite command-line package is needed.
 
+An optional local `~/.config/waybar/vault-tasks.json` connects the checklist to
+an Obsidian task board and a read-only Jira snapshot. Keep this file and both
+data sources local. The checklist uses SQLite by default on a fresh checkout.
+
 The window runs only while open. Task changes signal Waybar immediately; a
 lightweight once-per-minute refresh keeps due/overdue labels current. There is
 no separate scheduling service. Dates are stored locally in SQLite; existing
@@ -162,7 +168,8 @@ before writing. Check these details before using the setup on other hardware.
 ```sh
 ~/.config/dotfiles/bootstrap.sh --check
 python3 ~/.config/dotfiles/check.py --tracked
-python3 ~/.config/waybar/tests/test_priority_task.py
+python3 -m unittest discover -s ~/.config/waybar/tests
+cargo test --locked --workspace --manifest-path ~/.local/src/laptop-tools/Cargo.toml
 bash ~/.config/hypr/scripts/tests/test_alttab.sh
 bash ~/.config/hypr/scripts/tests/test_dialog_rules.sh
 lua ~/.config/hypr/scripts/tests/test_floating_drag.lua

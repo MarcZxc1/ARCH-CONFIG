@@ -11,6 +11,7 @@ import sqlite3
 import subprocess
 import uuid
 from zoneinfo import ZoneInfo
+import vault_tasks
 
 TIMEZONE = ZoneInfo("Asia/Manila")
 SCHEMA_VERSION = 3
@@ -181,7 +182,16 @@ def read_state():
                   "due_date": row["due_date"], "due_time": row["due_time"], "description": row["description"]}
                  for row in connection.execute("SELECT id, text, done, due_date, due_time, description FROM tasks ORDER BY position")]
         priority = connection.execute("SELECT priority FROM preferences WHERE id = 1").fetchone()[0]
-    return {"priority": priority, "tasks": tasks}
+    state = {"priority": priority, "tasks": tasks}
+    try:
+        vault = vault_tasks.read_state()
+        if vault is not None:
+            state["tasks"].extend(vault["tasks"])
+            state["priority"] = vault["priority"] or priority
+            state["vault"] = {key: value for key, value in vault.items() if key != "tasks"}
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        state["vault_error"] = str(error)
+    return state
 
 
 def add_task(text, priority=False, due_date=None, due_time=None, description=""):
@@ -207,12 +217,31 @@ def add_task(text, priority=False, due_date=None, due_time=None, description="")
 
 
 def clear_priority():
+    if vault_tasks.config() is not None:
+        vault_tasks.set_priority()
     with database(write=True) as connection:
         connection.execute("UPDATE preferences SET priority = NULL WHERE id = 1")
     notify_bar()
 
 
 def change_task(task_id, action, text=None, due_date=UNSET, due_time=UNSET, description=UNSET):
+    if task_id.startswith(("vault:", "jira:")):
+        changes = {}
+        if text is not None:
+            changes["text"] = text
+        for key, value in (("due_date", due_date), ("due_time", due_time), ("description", description)):
+            if value is not UNSET:
+                changes[key] = value
+        if "due_date" in changes or "due_time" in changes:
+            item = next((row for row in read_state()["tasks"] if row["id"] == task_id), {})
+            normalize_due(changes.get("due_date", item.get("due_date")), changes.get("due_time", item.get("due_time")))
+        if "description" in changes:
+            changes["description"] = clean_description(changes["description"])
+        vault_tasks.change_task(task_id, action, **changes)
+        notify_bar()
+        return
+    if action == "priority" and vault_tasks.config() is not None:
+        vault_tasks.set_priority()
     with database(write=True) as connection:
         item = connection.execute("SELECT done, due_date, due_time, description FROM tasks WHERE id = ?", (task_id,)).fetchone()
         if item is None:
@@ -249,8 +278,14 @@ def render():
     priority = next((item["text"] for item in pending if item["id"] == state["priority"]), "")
     priority_item = next((item for item in pending if item["id"] == state["priority"]), None)
     label = priority or ("Choose priority" if pending else "Add tasks")
+    if priority and priority_item.get("origin"):
+        label = "Vault · " + label
     done = len(state["tasks"]) - len(pending)
     lines = [f"<b>Checklist</b> · {done}/{len(state['tasks'])} complete"]
+    if "vault" in state:
+        lines.append("Jira snapshot: " + html.escape(state["vault"]["jira_fetched_at"]))
+    if "vault_error" in state:
+        lines.append("⚠ Vault unavailable: " + html.escape(state["vault_error"]))
     for item in ordered_tasks(state)[:20]:
         marker = "☑" if item["done"] else "☐"
         star = " ★" if item["id"] == state["priority"] else ""

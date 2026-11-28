@@ -1,0 +1,10 @@
+[package]
+name = "smart-alttab"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+laptop-common = { path = "../../crates/laptop-common" }
+libc = "0.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

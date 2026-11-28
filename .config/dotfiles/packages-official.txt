@@ -22,6 +22,8 @@ pyenv
 awww
 brightnessctl
 libnotify
+alsa-utils
+libpulse
 wireplumber
 pipewire
 pipewire-audio
@@ -52,3 +54,4 @@ ttf-jetbrains-mono-nerd
 gcc
 glibc
 glib2
+sqlite

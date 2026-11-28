@@ -8,6 +8,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gio, GLib, Gtk, Pango
 import priority_task as store
+import vault_tasks
 
 
 class DescriptionEditor(Gtk.ScrolledWindow):
@@ -92,6 +93,7 @@ class Checklist(Gtk.Application):
         super().__init__(application_id=application_id, flags=Gio.ApplicationFlags.FLAGS_NONE)
         self.window = None
         self.expanded_details = set()
+        self.vault_enabled = vault_tasks.config_path().exists()
 
     def do_activate(self):
         if self.window is None:
@@ -112,6 +114,24 @@ class Checklist(Gtk.Application):
         for side in ("top", "bottom", "start", "end"):
             getattr(box, "set_margin_" + side)(12)
         self.window.add(box)
+        if self.vault_enabled:
+            controls = Gtk.Box(spacing=8)
+            self.scope = Gtk.ComboBoxText()
+            for key, label in (("all", "All tasks"), ("vault", "Vault + Jira"), ("jira", "Jira tickets"), ("local", "Local checklist")):
+                self.scope.append(key, label)
+            self.scope.set_active_id("vault")
+            self.scope.connect("changed", lambda widget: self.refresh())
+            controls.pack_start(self.scope, False, False, 0)
+            self.show_done = Gtk.CheckButton(label="Show completed")
+            self.show_done.connect("toggled", lambda widget: self.refresh())
+            controls.pack_start(self.show_done, False, False, 0)
+            open_note = Gtk.Button(label="Open focus note")
+            open_note.connect("clicked", lambda widget: self.open_board())
+            controls.pack_end(open_note, False, False, 0)
+            box.pack_start(controls, False, False, 0)
+            self.snapshot_label = Gtk.Label(xalign=0, wrap=True)
+            self.snapshot_label.get_style_context().add_class("dim-label")
+            box.pack_start(self.snapshot_label, False, False, 0)
         add_row = Gtk.Box(spacing=8)
         add_row.pack_start(Gtk.Label(label="Title:"), False, False, 0)
         self.entry = Gtk.Entry(placeholder_text="Short task title…", hexpand=True)
@@ -122,6 +142,12 @@ class Checklist(Gtk.Application):
         add_row.pack_start(self.entry, True, True, 0)
         add_row.pack_start(add_button, False, False, 0)
         box.pack_start(add_row, False, False, 0)
+        if self.vault_enabled:
+            self.add_target = Gtk.ComboBoxText()
+            self.add_target.append("vault", "Save new tasks to vault")
+            self.add_target.append("local", "Save new tasks to local checklist")
+            self.add_target.set_active_id("vault")
+            box.pack_start(self.add_target, False, False, 0)
         self.description = DescriptionEditor()
         self.description_toggle = Gtk.Expander(label="Description (optional)")
         self.description_toggle.add(self.description)
@@ -138,10 +164,10 @@ class Checklist(Gtk.Application):
         self.rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         scroll.add(self.rows)
         box.pack_start(scroll, True, True, 0)
-        hint = Gtk.Label(label="★ marks priority. Dates and times use Manila time.", xalign=0)
+        hint = Gtk.Label(label="★ marks your focus. Jira status opens in Jira; vault checkboxes track personal work." if self.vault_enabled else "★ marks priority. Dates and times use Manila time.", xalign=0, wrap=True)
         hint.get_style_context().add_class("dim-label")
         box.pack_start(hint, False, False, 0)
-        self.refresh_timer = GLib.timeout_add_seconds(60, self.refresh_due)
+        self.refresh_timer = GLib.timeout_add_seconds(10 if self.vault_enabled else 60, self.refresh_due)
         self.window.connect("destroy", lambda window: GLib.source_remove(self.refresh_timer))
 
     def refresh_due(self):
@@ -169,33 +195,51 @@ class Checklist(Gtk.Application):
             self.error.set_text(str(error))
             self.error.show()
             return
-        if text and self.save(store.add_task, text, due_date=due_date, due_time=due_time,
+        callback = vault_tasks.add_task if self.vault_enabled and self.add_target.get_active_id() == "vault" else store.add_task
+        if text and self.save(callback, text, due_date=due_date, due_time=due_time,
                               description=self.description.get_text()):
             self.entry.set_text("")
             self.due_fields.clear()
             self.description.clear()
             self.description_toggle.set_expanded(False)
+            store.notify_bar()
         self.entry.grab_focus()
 
     def refresh(self):
         state = store.read_state()
         self.expanded_details.intersection_update(item["id"] for item in state["tasks"])
         done = sum(item["done"] for item in state["tasks"])
-        self.header.set_subtitle(f"{done} of {len(state['tasks'])} complete")
+        self.header.set_subtitle(f"{len(state['tasks']) - done} open · {done} completed")
+        if self.vault_enabled:
+            message = "Vault unavailable: " + state["vault_error"] if "vault_error" in state else "Jira snapshot: " + state.get("vault", {}).get("jira_fetched_at", "unavailable") + " · read-only Jira status"
+            self.snapshot_label.set_text(message)
         for child in self.rows.get_children():
             child.destroy()
         if not state["tasks"]:
             empty = Gtk.Label(label="Your checklist is empty. Add your first task above.", wrap=True)
             empty.get_style_context().add_class("dim-label")
             self.rows.pack_start(empty, False, False, 12)
+        visible = []
         for item in store.ordered_tasks(state):
+            if self.vault_enabled:
+                scope = self.scope.get_active_id()
+                if scope == "vault" and not item.get("origin") or scope == "local" and item.get("origin") or scope == "jira" and item.get("origin") != "jira":
+                    continue
+                if item["done"] and not self.show_done.get_active():
+                    continue
+            visible.append(item)
             self.add_task_row(item, state["priority"])
+        if state["tasks"] and not visible:
+            self.rows.pack_start(Gtk.Label(label="No tasks in this view. Enable Show completed or choose another view.", wrap=True), False, False, 12)
         self.rows.show_all()
 
     def add_task_row(self, item, priority):
         row = Gtk.Box(spacing=6)
         check = Gtk.CheckButton(hexpand=True)
         check.set_active(item["done"])
+        check.set_sensitive(not item.get("readonly"))
+        if item.get("readonly"):
+            check.set_tooltip_text("Jira snapshot. Use Open Jira to change the ticket status.")
         label = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=36)
         label.set_tooltip_text(item["text"])
         if item["done"]:
@@ -224,12 +268,24 @@ class Checklist(Gtk.Application):
         star.connect("clicked", lambda button: self.save(store.clear_priority) if item["id"] == priority
                      else self.save(store.change_task, item["id"], "priority"))
         row.pack_start(star, False, False, 0)
+        if item.get("source_url"):
+            source = Gtk.Button(label="Jira ↗" if item.get("origin") == "jira" else "Note ↗")
+            source.set_tooltip_text("Open the source ticket" if item.get("origin") == "jira" else "Open this task in Obsidian")
+            source.connect("clicked", lambda button: self.open_uri(item["source_url"]))
+            row.pack_start(source, False, False, 0)
+        if item.get("reference_url"):
+            reference = Gtk.Button(label="Brief ↗")
+            reference.set_tooltip_text("Open the linked vault reference")
+            reference.connect("clicked", lambda button: self.open_uri(item["reference_url"]))
+            row.pack_start(reference, False, False, 0)
         edit = Gtk.Button.new_from_icon_name("document-edit-symbolic", Gtk.IconSize.BUTTON)
         edit.set_tooltip_text("Edit task")
+        edit.set_sensitive(not item.get("readonly"))
         edit.connect("clicked", lambda button: self.edit_task(item))
         row.pack_start(edit, False, False, 0)
         delete = Gtk.Button.new_from_icon_name("user-trash-symbolic", Gtk.IconSize.BUTTON)
-        delete.set_tooltip_text("Delete task")
+        delete.set_tooltip_text("Archive personal task" if item.get("origin") == "vault" else "Delete task")
+        delete.set_sensitive(not item.get("readonly"))
         delete.connect("clicked", lambda button: self.save(store.change_task, item["id"], "delete"))
         row.pack_start(delete, False, False, 0)
         container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -247,6 +303,20 @@ class Checklist(Gtk.Application):
             details.connect("notify::expanded", expanded)
             container.pack_start(details, False, False, 0)
         self.rows.pack_start(container, False, False, 0)
+
+    def open_uri(self, uri):
+        try:
+            Gio.AppInfo.launch_default_for_uri(uri, None)
+        except GLib.Error as error:
+            self.error.set_text("Could not open the source: " + str(error))
+            self.error.show()
+
+    def open_board(self):
+        try:
+            self.open_uri(vault_tasks.read_state()["board_url"])
+        except (OSError, ValueError, KeyError) as error:
+            self.error.set_text(str(error))
+            self.error.show()
 
     def edit_task(self, item):
         dialog = Gtk.Dialog(title="Edit task", transient_for=self.window, modal=True)

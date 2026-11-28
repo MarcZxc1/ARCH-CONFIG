@@ -3,6 +3,8 @@
 set -euo pipefail
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 dotfiles_dir="$config_home/dotfiles"
+tools_dir="$HOME/.local/src/laptop-tools"
+bin_dir="$HOME/.local/bin"
 mode="${1:---check}"
 
 read_packages() {
@@ -21,6 +23,9 @@ case "$mode" in
             echo 'Install yay first, or install packages-aur.txt manually, then use --apply.' >&2
             exit 1
         }
+        if ! command -v cargo >/dev/null; then
+            official+=(rust)
+        fi
         sudo pacman -Syu --needed "${official[@]}"
         yay -S --needed "${aur[@]}"
         sudo install -Dm755 "$dotfiles_dir/system/dell-power-profile" /usr/local/libexec/dell-power-profile
@@ -33,6 +38,19 @@ case "$mode" in
         exit 2
         ;;
 esac
+
+command -v cargo >/dev/null || {
+    echo 'Install the Arch rust package or make your existing Cargo available on PATH.' >&2
+    exit 1
+}
+cargo build --locked --release --workspace --manifest-path "$tools_dir/Cargo.toml" \
+    --target-dir "$tools_dir/target"
+install -d "$bin_dir"
+(
+    cd "$tools_dir/target/release"
+    install -m755 -t "$bin_dir" ai-usage brightness-ctl smart-alttab volume-osd \
+        waybar-tasks workspace-local workspace-switcher
+)
 
 # Rebuild the shared library on the target machine; do not store ELF files in Git.
 pending="$(mktemp "$config_home/waybar/.hyprland-compat.XXXXXX.so")"

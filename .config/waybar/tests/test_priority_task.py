@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 SCRIPT = Path(__file__).parents[1] / "scripts/priority_task.py"
+sys.path.insert(0, str(SCRIPT.parent))
 spec = importlib.util.spec_from_file_location("priority_task", SCRIPT)
 task = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = task
@@ -23,7 +24,8 @@ class PriorityTaskTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        environment = patch.dict(os.environ, {"XDG_STATE_HOME": self.temp.name})
+        environment = patch.dict(os.environ, {"XDG_STATE_HOME": self.temp.name,
+                                             "WAYBAR_VAULT_CONFIG": str(Path(self.temp.name) / "disabled.json")})
         environment.start()
         self.addCleanup(environment.stop)
         commands = patch.object(task.subprocess, "run")

@@ -1,0 +1,117 @@
+configuration {
+    show-icons:                 false;
+    font:                       "JetBrainsMono Nerd Font 11";
+    hover-select:               false;
+}
+
+* {
+    bg:          #111111;
+    bg-panel:    #121212;
+    bg-input:    #0e0e0e;
+    bg-selected: #23262e;
+    border-col:  #444444;
+    accent:      #7aa2f7;
+    fg:          #d8dce6;
+    fg-dim:      #a9b1d6;
+    fg-muted:    #787c99;
+
+    background-color:            transparent;
+}
+
+window {
+    width:                       1040px;
+    border:                      1px solid;
+    border-color:                @border-col;
+    border-radius:               12px;
+    padding:                     18px 20px;
+    background-color:            @bg-panel;
+    location:                    center;
+    anchor:                      center;
+}
+
+mainbox {
+    spacing:                     12px;
+    background-color:            transparent;
+    children:                    [ "inputbar", "listview", "textbox-footer" ];
+}
+
+inputbar {
+    spacing:                     10px;
+    padding:                     9px 14px;
+    border:                      1px solid;
+    border-color:                @border-col;
+    border-radius:               8px;
+    background-color:            @bg-input;
+    children:                    [ "prompt", "entry" ];
+}
+
+prompt {
+    text-color:                  @accent;
+    font:                        "JetBrainsMono Nerd Font Bold 11";
+    vertical-align:              0.5;
+}
+
+entry {
+    placeholder:                 "Select an agent and press Enter to calibrate, or type to filter...";
+    placeholder-color:           @fg-muted;
+    text-color:                  @fg;
+    vertical-align:              0.5;
+}
+
+message {
+    padding:                     8px 12px;
+    border:                      1px solid;
+    border-color:                #2e3440;
+    border-radius:               8px;
+    background-color:            #161922;
+}
+
+textbox {
+    text-color:                  @fg-dim;
+    background-color:            transparent;
+    vertical-align:              0.5;
+    markup:                      true;
+}
+
+listview {
+    lines:                       5;
+    columns:                     1;
+    spacing:                     6px;
+    scrollbar:                   false;
+    fixed-height:                false;
+    layout:                      vertical;
+    background-color:            transparent;
+}
+
+element {
+    padding:                     10px 14px;
+    border-radius:               8px;
+    background-color:            #16171d;
+    text-color:                  @fg-dim;
+    border:                      0px 0px 0px 3px solid;
+    border-color:                transparent;
+    cursor:                      pointer;
+}
+
+element-text {
+    text-color:                  inherit;
+    background-color:            transparent;
+    vertical-align:              0.5;
+    markup:                      true;
+}
+
+element selected.normal {
+    background-color:            @bg-selected;
+    text-color:                  @fg;
+    border:                      0px 0px 0px 3px solid;
+    border-color:                @accent;
+}
+
+textbox-footer {
+    expand:                      false;
+    content:                     "Enter: calibrate / sync remaining  ·  Esc: close";
+    text-color:                  @fg-muted;
+    font:                        "JetBrainsMono Nerd Font 10";
+    horizontal-align:            1.0;
+    background-color:            transparent;
+}

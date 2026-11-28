@@ -3,45 +3,9 @@
 local M = {}
 local minimized = {}
 local desktop_windows = nil
-local waydroid_windows = {}
 
 local function selector(address)
     return "address:" .. address
-end
-
-local function is_waydroid_window(window)
-    if window == nil then
-        return false
-    end
-    local class = (window.class or ""):lower()
-    local initial_class = (window.initial_class or window.initialClass or ""):lower()
-    return class:find("waydroid") ~= nil or initial_class:find("waydroid") ~= nil
-end
-
-local function stop_waydroid()
-    if hl.exec_cmd then
-        hl.exec_cmd("waydroid session stop")
-    end
-end
-
-local function track_if_waydroid(window)
-    if window ~= nil and window.address ~= nil and is_waydroid_window(window) then
-        waydroid_windows[window.address] = true
-    end
-end
-
-if hl.on then
-    hl.on("window.open", track_if_waydroid)
-    hl.on("window.class", track_if_waydroid)
-end
-
-if hl.get_windows then
-    local ok, windows = pcall(hl.get_windows)
-    if ok and type(windows) == "table" then
-        for _, win in ipairs(windows) do
-            track_if_waydroid(win)
-        end
-    end
 end
 
 function M.close_active()
@@ -50,14 +14,8 @@ function M.close_active()
         return
     end
 
-    if is_waydroid_window(window) then
-        stop_waydroid()
-        if hl.dsp and hl.dsp.window and hl.dsp.window.close then
-            hl.dispatch(hl.dsp.window.close({ window = selector(window.address) }))
-        end
-        return
-    end
-
+    -- Android owns its app/window lifetimes. Keep its session and network alive;
+    -- use the dedicated Exit Waydroid launcher for an intentional session stop.
     if hl.dsp and hl.dsp.window and hl.dsp.window.close then
         hl.dispatch(hl.dsp.window.close())
     end
@@ -245,20 +203,6 @@ hl.on("window.destroy", function(window)
             if desktop_windows[index].address == window.address then
                 table.remove(desktop_windows, index)
             end
-        end
-    end
-
-    if waydroid_windows[window.address] or is_waydroid_window(window) then
-        waydroid_windows[window.address] = nil
-        local has_remaining = false
-        for _, exists in pairs(waydroid_windows) do
-            if exists then
-                has_remaining = true
-                break
-            end
-        end
-        if not has_remaining then
-            stop_waydroid()
         end
     end
 end)

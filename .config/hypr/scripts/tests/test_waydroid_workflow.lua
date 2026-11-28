@@ -76,7 +76,7 @@ assert(dispatched_actions[1].type == "close", "Test 2 failed: expected close act
 assert(dispatched_actions[1].opts == nil, "Test 2 failed: regular close should not specify window selector")
 assert(#exec_cmds == 0, "Test 2 failed: regular window close should not trigger waydroid stop")
 
--- Test 3: close_active with Waydroid window (class = Waydroid)
+-- Closing a Waydroid window must leave the Android session running.
 reset_tracking()
 active_win = {
     address = "0xway1",
@@ -84,10 +84,9 @@ active_win = {
     initialClass = "Waydroid",
 }
 workflow.close_active()
-assert(#exec_cmds == 1, "Test 3 failed: Waydroid close should trigger waydroid session stop")
-assert(exec_cmds[1] == "waydroid session stop", "Test 3 failed: command was " .. tostring(exec_cmds[1]))
+assert(#exec_cmds == 0, "Test 3 failed: closing Waydroid must not stop the Android session")
 assert(#dispatched_actions == 1, "Test 3 failed: Waydroid close should dispatch window close")
-assert(dispatched_actions[1].opts and dispatched_actions[1].opts.window == "address:0xway1", "Test 3 failed: selector mismatch")
+assert(dispatched_actions[1].opts == nil, "Test 3 failed: close should target the active window")
 
 -- Test 4: close_active with Waydroid sub-app window
 reset_tracking()
@@ -97,8 +96,8 @@ active_win = {
     initialClass = "waydroid.com.android.settings",
 }
 workflow.close_active()
-assert(#exec_cmds == 1, "Test 4 failed: Waydroid sub-app close should trigger waydroid session stop")
-assert(exec_cmds[1] == "waydroid session stop", "Test 4 failed: command was " .. tostring(exec_cmds[1]))
+assert(#exec_cmds == 0, "Test 4 failed: closing a sub-app must not stop other Android apps")
+assert(#dispatched_actions == 1, "Test 4 failed: sub-app close must dispatch window close")
 
 -- Test 5: window.destroy on regular window
 reset_tracking()
@@ -110,8 +109,10 @@ reset_tracking()
 local way_win = { address = "0xway3", class = "Waydroid" }
 trigger_event("window.open", way_win)
 trigger_event("window.destroy", way_win)
-assert(#exec_cmds == 1, "Test 6 failed: Waydroid window destroy should stop session")
-assert(exec_cmds[1] == "waydroid session stop", "Test 6 failed: command was " .. tostring(exec_cmds[1]))
+assert(#exec_cmds == 0, "Test 6 failed: window destruction must not stop the background session")
+-- A replacement surface may arrive after the old last surface is destroyed.
+trigger_event("window.open", { address = "0xreplacement", class = "Waydroid" })
+assert(#exec_cmds == 0, "Test 6 failed: replacing a surface must preserve the session")
 
 -- Test 7: multiple Waydroid windows
 reset_tracking()
@@ -122,7 +123,6 @@ trigger_event("window.open", w2)
 trigger_event("window.destroy", w1)
 assert(#exec_cmds == 0, "Test 7 failed: session should not stop while another Waydroid window is still open")
 trigger_event("window.destroy", w2)
-assert(#exec_cmds == 1, "Test 7 failed: session should stop after the last Waydroid window is destroyed")
-assert(exec_cmds[1] == "waydroid session stop", "Test 7 failed: command was " .. tostring(exec_cmds[1]))
+assert(#exec_cmds == 0, "Test 7 failed: session must survive destruction of the last window")
 
-print("PASS: all Waydroid close & exit workflow checks succeeded")
+print("PASS: Waydroid windows close without stopping the background session")

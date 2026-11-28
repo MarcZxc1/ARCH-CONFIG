@@ -11,6 +11,10 @@ import sys
 HOME = Path.home()
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config"))
 ROOT = CONFIG / "dotfiles"
+LAPTOP_TOOLS = (
+    "ai-usage", "brightness-ctl", "smart-alttab", "volume-osd", "waybar-tasks",
+    "workspace-local", "workspace-switcher",
+)
 
 
 def entries(path):
@@ -59,6 +63,10 @@ def main():
             errors.append(result.stderr.strip())
     if not (CONFIG / "waybar/hyprland_compat.so").exists():
         errors.append("Waybar compatibility library is missing: run bootstrap.sh --apply")
+    for name in LAPTOP_TOOLS:
+        path = HOME / ".local/bin" / name
+        if not path.is_file() or not os.access(path, os.X_OK):
+            errors.append(f"Laptop tool is missing or not executable: {name}. Run bootstrap.sh --apply")
     if not Path("/usr/local/libexec/dell-power-profile").is_file():
         errors.append("CPU profile helper is missing: see README.md for the install command")
     if args.tracked:
