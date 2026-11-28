@@ -1,4 +1,4 @@
-# Marc's desktop dotfiles
+# My desktop dotfiles
 
 A CachyOS/Arch desktop for a Dell Latitude 3400 with Intel UHD 620 and a
 1366×768 display. Hyprland uses native Lua configuration and starts through
